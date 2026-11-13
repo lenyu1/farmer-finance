@@ -8,6 +8,10 @@ build/
 ### 上传的图片不进版本库（体积大且可重建）###
 upload/
 
+### 前端依赖与构建产物（体积大、可重新安装/构建）###
+node_modules/
+frontend/dist/
+
 ### STS ###
 .apt_generated
 .classpath

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.farmerfinance.module.product.mapper.ProductImageMapper">
+
+    <insert id="batchInsert">
+        INSERT INTO `product_image` (id, product_id, image_url, sort_order)
+        VALUES
+        <foreach collection="list" item="it" separator=",">
+            (#{it.id}, #{it.productId}, #{it.imageUrl}, #{it.sortOrder})
+        </foreach>
+    </insert>
+
+    <select id="selectUrlsByProductId" resultType="java.lang.String">
+        SELECT image_url
+        FROM `product_image`
+        WHERE product_id = #{productId}
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <select id="countByUrl" resultType="int">
+        SELECT COUNT(*)
+        FROM `product_image`
+        WHERE image_url = #{url}
+    </select>
+
+</mapper>

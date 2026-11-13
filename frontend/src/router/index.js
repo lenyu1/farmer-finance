@@ -1,0 +1,101 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import BasicLayout from '../layouts/BasicLayout.vue'
+import { getUser } from '../utils/auth'
+import { toast } from '../utils/toast'
+
+/**
+ * 导航栏只在 BasicLayout 里渲染一次，所有登录后的页面都是它的子路由，
+ * 页面组件只写内容区，不再各自包一层布局。
+ */
+const routes = [
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('../views/auth/Login.vue'),
+    meta: { public: true, title: '登录' }
+  },
+  {
+    path: '/register',
+    name: 'register',
+    component: () => import('../views/auth/Register.vue'),
+    meta: { public: true, title: '注册' }
+  },
+  {
+    path: '/',
+    component: BasicLayout,
+    children: [
+      {
+        path: '',
+        name: 'home',
+        component: () => import('../views/home/Home.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], allowText: '' }
+      },
+      {
+        path: 'my-products',
+        name: 'myProduct',
+        component: () => import('../views/product/MyProduct.vue'),
+        meta: { roles: ['FARMER'], allowText: '农户' }
+      },
+      {
+        path: 'my-products/new',
+        name: 'productEdit',
+        component: () => import('../views/product/ProductEdit.vue'),
+        meta: { roles: ['FARMER'], allowText: '农户', title: '发布货源' }
+      },
+      {
+        path: 'admin',
+        redirect: '/admin/products'
+      },
+      {
+        path: 'admin/products',
+        name: 'adminProduct',
+        component: () => import('../views/admin/AdminProduct.vue'),
+        meta: { roles: ['ADMIN'], allowText: '管理员', title: '商品审核' }
+      },
+      {
+        path: 'admin/users',
+        name: 'adminUser',
+        component: () => import('../views/admin/AdminUser.vue'),
+        meta: { roles: ['ADMIN'], allowText: '管理员', title: '用户管理' }
+      }
+    ]
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/'
+  }
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  scrollBehavior: () => ({ top: 0 })
+})
+
+router.beforeEach((to) => {
+  if (to.meta.public) {
+    if (to.path === '/login' && getUser()) {
+      return { path: '/' }
+    }
+    return true
+  }
+
+  const user = getUser()
+  if (!user) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+
+  const roles = to.meta.roles
+  if (roles && roles.length && !roles.includes(user.role)) {
+    toast('该功能仅对' + (to.meta.allowText || '指定身份') + '开放', 'warn')
+    return false
+  }
+
+  return true
+})
+
+router.afterEach((to) => {
+  document.title = to.meta.title ? to.meta.title + ' · 融销通' : '融销通 · 农业融资与产销平台'
+})
+
+export default router

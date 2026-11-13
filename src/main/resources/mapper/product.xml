@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.farmerfinance.module.product.mapper.ProductMapper">
+
+    <sql id="baseColumns">
+        p.id, p.user_id, p.name, p.category, p.price, p.unit, p.stock,
+        p.product_detail, p.audit_status, p.audit_remark, p.audited_at,
+        p.status, p.listed_at, p.updated_at
+    </sql>
+
+    <insert id="insert" parameterType="com.example.farmerfinance.module.product.entity.Product">
+        INSERT INTO `product`
+            (id, user_id, name, category, price, unit, stock, product_detail,
+             audit_status, status, listed_at)
+        VALUES
+            (#{id}, #{userId}, #{name}, #{category}, #{price}, #{unit}, #{stock}, #{productDetail},
+             #{auditStatus}, #{status}, #{listedAt})
+    </insert>
+
+    <!-- 封面取 sort_order 最小的一张，没有图片时 cover 为 null，前端回退品类色块 -->
+    <select id="selectByUserId" resultType="com.example.farmerfinance.module.product.entity.Product">
+        SELECT
+        <include refid="baseColumns"/>,
+        (SELECT pi.image_url
+         FROM product_image pi
+         WHERE pi.product_id = p.id
+         ORDER BY pi.sort_order ASC, pi.id ASC
+         LIMIT 1) AS cover
+        FROM `product` p
+        WHERE p.user_id = #{userId}
+        ORDER BY p.listed_at DESC, p.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectById" resultType="com.example.farmerfinance.module.product.entity.Product">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM `product` p
+        WHERE p.id = #{id}
+        LIMIT 1
+    </select>
+
+    <delete id="deleteById">
+        DELETE FROM `product` WHERE id = #{id}
+    </delete>
+
+    <!-- 后台审核列表：带封面与发布人信息，按上架时间倒序 -->
+    <select id="selectForAdmin" resultType="com.example.farmerfinance.module.product.entity.Product">
+        SELECT
+        <include refid="baseColumns"/>,
+        u.name AS farmer_name,
+        u.phone AS farmer_phone,
+        (SELECT pi.image_url
+         FROM product_image pi
+         WHERE pi.product_id = p.id
+         ORDER BY pi.sort_order ASC, pi.id ASC
+         LIMIT 1) AS cover
+        FROM `product` p
+        JOIN `user` u ON u.id = p.user_id
+        <where>
+            <if test="auditStatus != null">
+                AND p.audit_status = #{auditStatus}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (p.name LIKE CONCAT('%', #{keyword}, '%')
+                     OR u.name LIKE CONCAT('%', #{keyword}, '%')
+                     OR u.phone LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY p.listed_at DESC, p.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <update id="updateAudit">
+        UPDATE `product`
+        SET audit_status = #{auditStatus},
+            audit_remark = #{auditRemark},
+            audited_at = #{auditedAt},
+            updated_at = #{auditedAt}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE `product`
+        SET status = #{status}, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <select id="countByAudit" resultType="int">
+        SELECT COUNT(*) FROM `product` WHERE audit_status = #{auditStatus}
+    </select>
+
+</mapper>

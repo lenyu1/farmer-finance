@@ -1,0 +1,313 @@
+package com.example.farmerfinance.module.product.service;
+
+import com.example.farmerfinance.common.exception.BusinessException;
+import com.example.farmerfinance.common.util.FileUtil;
+import com.example.farmerfinance.common.util.IdUtil;
+import com.example.farmerfinance.module.product.entity.Product;
+import com.example.farmerfinance.module.product.entity.ProductImage;
+import com.example.farmerfinance.module.product.mapper.ProductImageMapper;
+import com.example.farmerfinance.module.product.mapper.ProductMapper;
+import com.example.farmerfinance.module.user.entity.User;
+import com.example.farmerfinance.module.user.mapper.UserMapper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 商品业务：发布货源、我的货源列表、删除商品
+ *
+ * 图片只存相对路径，文件在磁盘。删除商品时数据库靠外键级联清理，
+ * 磁盘文件必须在这里显式删掉，否则会越积越多。
+ */
+@Service
+public class ProductService {
+
+    /** 与前端品类胶囊一致 */
+    private static final Set<String> CATEGORIES = Set.of("粮食", "蔬菜", "水果", "禽畜", "水产");
+
+    /** 每个商品最多 2 张图，第 1 张为封面 */
+    private static final int MAX_IMAGES = 2;
+
+    /** 我的货源一次返回的上限，农户自己商品不多，暂不分页 */
+    private static final int LIST_LIMIT = 200;
+
+    private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    private final ProductMapper productMapper;
+    private final ProductImageMapper productImageMapper;
+    private final UserMapper userMapper;
+
+    @Value("${app.upload-path}")
+    private String uploadRoot;
+
+    public ProductService(ProductMapper productMapper,
+                          ProductImageMapper productImageMapper,
+                          UserMapper userMapper) {
+        this.productMapper = productMapper;
+        this.productImageMapper = productImageMapper;
+        this.userMapper = userMapper;
+    }
+
+    /**
+     * 发布货源
+     *
+     * @param userId 从请求头 X-User-Id 取到的当前用户
+     * @param body   前端表单：name / category / price / unit / stock / detail / images[]
+     */
+    @Transactional
+    public Map<String, Object> publish(String userId, Map<String, Object> body) {
+        User farmer = requireFarmer(userId);
+        if (body == null) {
+            throw new BusinessException("请求参数不能为空");
+        }
+
+        String name = text(body.get("name"));
+        if (name.length() < 2) {
+            throw new BusinessException("商品名称至少 2 个字");
+        }
+        if (name.length() > 30) {
+            throw new BusinessException("商品名称不超过 30 个字");
+        }
+
+        String category = text(body.get("category"));
+        if (!CATEGORIES.contains(category)) {
+            throw new BusinessException("请选择商品品类");
+        }
+
+        BigDecimal price = parsePrice(body.get("price"));
+        String unit = text(body.get("unit"));
+        if (unit.isEmpty()) {
+            throw new BusinessException("请选择计价单位");
+        }
+        if (unit.length() > 10) {
+            throw new BusinessException("单位最多 10 个字");
+        }
+
+        int stock = parseStock(body.get("stock"));
+
+        String detail = text(body.get("detail"));
+        if (detail.length() > 500) {
+            throw new BusinessException("商品描述不超过 500 字");
+        }
+
+        List<String> images = parseImages(body.get("images"), farmer.getId());
+
+        Product product = new Product();
+        product.setId(IdUtil.next("P"));
+        product.setUserId(farmer.getId());
+        product.setName(name);
+        product.setCategory(category);
+        product.setPrice(price);
+        product.setUnit(unit);
+        product.setStock(stock);
+        product.setProductDetail(detail.isEmpty() ? null : detail);
+        // 新发布的商品先进审核队列，审核通过后才出现在货源大厅
+        product.setAuditStatus(0);
+        product.setStatus(1);
+        product.setListedAt(LocalDateTime.now());
+
+        productMapper.insert(product);
+
+        List<ProductImage> rows = new ArrayList<>(images.size());
+        for (int i = 0; i < images.size(); i++) {
+            ProductImage img = new ProductImage();
+            img.setId(IdUtil.next("I"));
+            img.setProductId(product.getId());
+            img.setImageUrl(images.get(i));
+            img.setSortOrder(i);
+            rows.add(img);
+        }
+        productImageMapper.batchInsert(rows);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", product.getId());
+        data.put("name", product.getName());
+        data.put("statusText", "待审核");
+        data.put("listedAt", product.getListedAt().format(DT));
+        return data;
+    }
+
+    /**
+     * 我的货源：当前农户发布的全部商品，按上架时间倒序
+     */
+    public List<Map<String, Object>> listMine(String userId) {
+        User farmer = requireFarmer(userId);
+        List<Product> list = productMapper.selectByUserId(farmer.getId(), LIST_LIMIT);
+
+        List<Map<String, Object>> result = new ArrayList<>(list.size());
+        for (Product p : list) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", p.getId());
+            item.put("name", p.getName());
+            item.put("category", p.getCategory());
+            item.put("price", p.getPrice());
+            item.put("unit", p.getUnit());
+            item.put("stock", p.getStock());
+            item.put("cover", p.getCover());
+            item.put("statusText", statusText(p));
+            item.put("listedAt", p.getListedAt() == null ? "" : p.getListedAt().format(DT));
+            result.add(item);
+        }
+        return result;
+    }
+
+    /**
+     * 删除商品：先删数据库（图片记录由外键级联删除），再删磁盘上的图片文件
+     *
+     * @return 实际删除的图片文件数量
+     */
+    public int delete(String userId, String productId) {
+        User farmer = requireFarmer(userId);
+        if (productId == null || productId.isBlank()) {
+            throw new BusinessException("请选择要删除的商品");
+        }
+
+        Product product = productMapper.selectById(productId.trim());
+        if (product == null) {
+            throw new BusinessException("商品不存在或已删除");
+        }
+        if (!farmer.getId().equals(product.getUserId())) {
+            throw new BusinessException("只能删除自己发布的商品");
+        }
+
+        // 先取出图片路径，删商品后 product_image 记录就查不到了
+        List<String> urls = productImageMapper.selectUrlsByProductId(product.getId());
+        productMapper.deleteById(product.getId());
+
+        int removed = 0;
+        for (String url : urls) {
+            if (FileUtil.deleteByUrl(url, product.getUserId(), uploadRoot)) {
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /* ---------------- 校验与工具 ---------------- */
+
+    private User requireFarmer(String userId) {
+        if (userId == null || userId.isBlank()) {
+            throw new BusinessException("请先登录");
+        }
+        User user = userMapper.selectById(userId.trim());
+        if (user == null) {
+            throw new BusinessException("登录状态已失效，请重新登录");
+        }
+        if (user.getStatus() != null && user.getStatus() == 0) {
+            throw new BusinessException("该账号已被禁用，请联系平台管理员");
+        }
+        if (!"FARMER".equals(user.getRole())) {
+            throw new BusinessException("只有农户可以管理货源");
+        }
+        return user;
+    }
+
+    private String statusText(Product p) {
+        Integer audit = p.getAuditStatus();
+        if (audit != null && audit == 0) {
+            return "待审核";
+        }
+        if (audit != null && audit == 2) {
+            return "已驳回";
+        }
+        return p.getStatus() != null && p.getStatus() == 1 ? "在售" : "已下架";
+    }
+
+    private String text(Object raw) {
+        return raw == null ? "" : String.valueOf(raw).trim();
+    }
+
+    private BigDecimal parsePrice(Object raw) {
+        String s = text(raw);
+        if (s.isEmpty()) {
+            throw new BusinessException("请填写单价");
+        }
+        BigDecimal price;
+        try {
+            price = new BigDecimal(s);
+        } catch (NumberFormatException e) {
+            throw new BusinessException("单价格式不正确");
+        }
+        if (price.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("单价需大于 0");
+        }
+        if (price.compareTo(new BigDecimal("999999")) > 0) {
+            throw new BusinessException("单价超出范围");
+        }
+        return price.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private int parseStock(Object raw) {
+        String s = text(raw);
+        if (s.isEmpty()) {
+            throw new BusinessException("请填写库存");
+        }
+        BigDecimal stock;
+        try {
+            stock = new BigDecimal(s);
+        } catch (NumberFormatException e) {
+            throw new BusinessException("库存需为大于 0 的整数");
+        }
+        if (stock.stripTrailingZeros().scale() > 0) {
+            throw new BusinessException("库存需为大于 0 的整数");
+        }
+        int value = stock.intValue();
+        if (value < 1) {
+            throw new BusinessException("库存需为大于 0 的整数");
+        }
+        if (value > 9999999) {
+            throw new BusinessException("库存超出范围");
+        }
+        return value;
+    }
+
+    /**
+     * 校验图片数组：1-2 张、不重复、必须是本人上传的、文件确实存在
+     */
+    private List<String> parseImages(Object raw, String userId) {
+        if (!(raw instanceof List<?> rawList)) {
+            throw new BusinessException("请至少上传 1 张商品图片");
+        }
+        if (rawList.isEmpty()) {
+            throw new BusinessException("请至少上传 1 张商品图片");
+        }
+        if (rawList.size() > MAX_IMAGES) {
+            throw new BusinessException("最多上传 " + MAX_IMAGES + " 张图片");
+        }
+
+        Set<String> distinct = new LinkedHashSet<>();
+        for (Object o : rawList) {
+            String url = text(o);
+            if (url.isEmpty()) {
+                continue;
+            }
+            Path file = FileUtil.resolveOwnedPath(url, userId, uploadRoot);
+            if (file == null) {
+                // 路径不属于当前用户，或含 ../ 等可疑字符，一律拒绝
+                throw new BusinessException("图片路径不合法，请重新上传");
+            }
+            if (!Files.exists(file)) {
+                throw new BusinessException("图片已失效，请重新上传");
+            }
+            distinct.add(url);
+        }
+
+        if (distinct.isEmpty()) {
+            throw new BusinessException("请至少上传 1 张商品图片");
+        }
+        return new ArrayList<>(distinct);
+    }
+}
