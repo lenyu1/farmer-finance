@@ -3,6 +3,123 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.farmerfinance.module.order.mapper.OrderMapper">
 
-    <!-- 待实现 -->
+    <insert id="insert" parameterType="com.example.farmerfinance.module.order.entity.Order">
+        INSERT INTO `order`
+            (id, seller_id, buyer_id, product_id, product_name, `count`, unit, unit_price,
+             total_amount, address, receiver_name, receiver_phone, order_status, pay_status,
+             shipped_at, remark, created_at, finished_at)
+        VALUES
+            (#{id}, #{sellerId}, #{buyerId}, #{productId}, #{productName}, #{count}, #{unit}, #{unitPrice},
+             #{totalAmount}, #{address}, #{receiverName}, #{receiverPhone}, #{orderStatus}, #{payStatus},
+             #{shippedAt}, #{remark}, #{createdAt}, #{finishedAt})
+    </insert>
+
+    <!--
+        列表与详情共用的一段列：订单本身 + 买卖双方昵称 + 商品封面（取排序最小的那张图）。
+        商品有外键保护，订单存在时不会被物理删除，所以这里用 INNER JOIN 是安全的。
+    -->
+    <sql id="orderColumns">
+        o.id, o.seller_id, o.buyer_id, o.product_id, o.product_name, o.`count`, o.unit,
+        o.unit_price, o.total_amount, o.address, o.receiver_name, o.receiver_phone,
+        o.order_status, o.pay_status, o.shipped_at, o.remark, o.created_at, o.finished_at,
+        su.name AS seller_name,
+        bu.name AS buyer_name,
+        pi.cover AS product_cover
+    </sql>
+
+    <sql id="orderJoins">
+        FROM `order` o
+        JOIN `user` su ON su.id = o.seller_id
+        JOIN `user` bu ON bu.id = o.buyer_id
+        LEFT JOIN (
+            SELECT product_id, MIN(image_url) AS cover
+            FROM `product_image`
+            GROUP BY product_id
+        ) pi ON pi.product_id = o.product_id
+    </sql>
+
+    <sql id="orderWhere">
+        <where>
+            <choose>
+                <when test="sell">o.seller_id = #{userId}</when>
+                <otherwise>o.buyer_id = #{userId}</otherwise>
+            </choose>
+            <if test="status != null">AND o.order_status = #{status}</if>
+            <if test="startTime != null">AND o.created_at &gt;= #{startTime}</if>
+            <if test="endTime != null">AND o.created_at &lt; #{endTime}</if>
+        </where>
+    </sql>
+
+    <select id="selectById" resultType="com.example.farmerfinance.module.order.entity.Order">
+        SELECT <include refid="orderColumns"/>
+        <include refid="orderJoins"/>
+        WHERE o.id = #{id}
+    </select>
+
+    <select id="selectPage" resultType="com.example.farmerfinance.module.order.entity.Order">
+        SELECT <include refid="orderColumns"/>
+        <include refid="orderJoins"/>
+        <include refid="orderWhere"/>
+        ORDER BY o.created_at DESC, o.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="int">
+        SELECT COUNT(*)
+        FROM `order` o
+        <include refid="orderWhere"/>
+    </select>
+
+    <!--
+        各状态计数：故意不加 status 条件，这样切到「待发货」时其它标签上的数字仍然是全量，
+        买家一眼能看出还有几单别的状态。
+    -->
+    <select id="countByStatus" resultType="map">
+        SELECT o.order_status AS status, COUNT(*) AS cnt
+        FROM `order` o
+        <where>
+            <choose>
+                <when test="sell">o.seller_id = #{userId}</when>
+                <otherwise>o.buyer_id = #{userId}</otherwise>
+            </choose>
+            <if test="startTime != null">AND o.created_at &gt;= #{startTime}</if>
+            <if test="endTime != null">AND o.created_at &lt; #{endTime}</if>
+        </where>
+        GROUP BY o.order_status
+    </select>
+
+    <!-- 已付款未取消的金额，取消的不算 -->
+    <select id="sumPaidAmount" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(o.total_amount), 0)
+        FROM `order` o
+        <where>
+            <choose>
+                <when test="sell">o.seller_id = #{userId}</when>
+                <otherwise>o.buyer_id = #{userId}</otherwise>
+            </choose>
+            AND o.order_status IN (1, 2, 3)
+            <if test="startTime != null">AND o.created_at &gt;= #{startTime}</if>
+            <if test="endTime != null">AND o.created_at &lt; #{endTime}</if>
+        </where>
+    </select>
+
+    <!-- 已付款未完成：钱还在平台，确认收货后才进卖家钱包，所以叫待结算 -->
+    <select id="sumPendingSettle" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(total_amount), 0)
+        FROM `order`
+        WHERE seller_id = #{sellerId} AND order_status IN (1, 2)
+    </select>
+
+    <update id="updateStatus">
+        UPDATE `order`
+        <set>
+            <if test="status != null">order_status = #{status},</if>
+            <if test="payStatus != null">pay_status = #{payStatus},</if>
+            <if test="shippedAt != null">shipped_at = #{shippedAt},</if>
+            <if test="finishedAt != null">finished_at = #{finishedAt},</if>
+        </set>
+        WHERE id = #{id}
+          AND order_status = #{fromStatus}
+    </update>
 
 </mapper>

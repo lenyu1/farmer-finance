@@ -34,8 +34,10 @@
           v-model.trim="form.phone"
           class="input-item"
           type="tel"
+          inputmode="numeric"
           maxlength="11"
           placeholder="请输入手机号"
+          @input="form.phone = digitsOnly(form.phone)"
         />
         <input
           v-model.trim="form.password"
@@ -51,21 +53,7 @@
 
       <div class="card-foot">
         <span>还没有账号？<a @click="router.push('/register')">注册</a></span>
-        <a>忘记密码</a>
-      </div>
-
-      <div class="demo">
-        <span class="demo-toggle" @click="demoOpen = !demoOpen">后端接口就绪前，先用演示账号查看首页</span>
-        <div v-if="demoOpen" class="demo-list">
-          <button
-            v-for="item in demoRoles"
-            :key="item.role"
-            class="demo-btn"
-            @click="enterDemo(item)"
-          >
-            {{ item.label }}
-          </button>
-        </div>
+        <a @click="onForgot">忘记密码</a>
       </div>
     </div>
 
@@ -79,6 +67,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { login } from '../../api/user'
 import { setUser } from '../../utils/auth'
 import { toast } from '../../utils/toast'
+import { checkPhone, digitsOnly } from '../../utils/validate'
 
 const router = useRouter()
 const route = useRoute()
@@ -86,20 +75,12 @@ const route = useRoute()
 const form = reactive({ phone: '', password: '' })
 const loading = ref(false)
 const error = ref('')
-const demoOpen = ref(false)
-
-const demoRoles = [
-  { role: 'FARMER', label: '农户', name: '李建国' },
-  { role: 'INVESTOR', label: '投资方', name: '陈明' },
-  { role: 'FUNDER', label: '资金方', name: '农信信贷' },
-  { role: 'EXPERT', label: '农业专家', name: '王技术' },
-  { role: 'ADMIN', label: '管理员', name: '平台管理' }
-]
 
 async function handleLogin() {
   error.value = ''
-  if (!/^1\d{10}$/.test(form.phone)) {
-    error.value = '请输入 11 位手机号'
+  const phoneError = checkPhone(form.phone)
+  if (phoneError) {
+    error.value = phoneError
     return
   }
   if (!form.password) {
@@ -120,15 +101,8 @@ async function handleLogin() {
   }
 }
 
-function enterDemo(item) {
-  setUser({
-    id: 'demo-' + item.role.toLowerCase(),
-    phone: '13800000000',
-    name: item.name,
-    role: item.role
-  })
-  toast('已进入' + item.label + '演示视角', 'success')
-  router.replace('/')
+function onForgot() {
+  toast('请联系平台管理员核验身份后重置密码，或直接注册新账号', 'info', 3600)
 }
 </script>
 
@@ -279,47 +253,6 @@ function enterDemo(item) {
 .card-foot a {
   color: var(--accent);
   cursor: pointer;
-}
-
-.demo {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px dashed var(--border);
-  text-align: center;
-}
-
-.demo-toggle {
-  font-size: 12px;
-  color: var(--ink3);
-  cursor: pointer;
-}
-
-.demo-toggle:hover {
-  color: var(--accent);
-}
-
-.demo-list {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.demo-btn {
-  padding: 7px 0;
-  font-size: 12px;
-  color: var(--ink2);
-  background: var(--bg);
-  border: 1.5px solid var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.18s;
-}
-
-.demo-btn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: #FFF4EF;
 }
 
 .page-foot {

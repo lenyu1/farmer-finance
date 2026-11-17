@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    个人主页的跨表统计：商品、订单、评论都只读。
+    返回 Map 时 MyBatis 不会做下划线转驼峰，所以这里统一用反引号驼峰别名。
+-->
+<mapper namespace="com.example.farmerfinance.module.user.mapper.ProfileMapper">
+
+    <select id="countOnSale" resultType="int">
+        SELECT COUNT(*)
+        FROM `product`
+        WHERE user_id = #{userId}
+          AND status = 1
+          AND audit_status = 1
+    </select>
+
+    <select id="selectOnSaleProducts" resultType="java.util.Map">
+        SELECT p.id            AS `id`,
+               p.name          AS `name`,
+               p.category      AS `category`,
+               p.price         AS `price`,
+               p.unit          AS `unit`,
+               p.stock         AS `stock`,
+               p.listed_at     AS `listedAt`,
+               <!-- 没有图片时返回空串而不是 NULL：Map 结果里 null 值不会进 Map，前端会拿不到这个 key -->
+               COALESCE((SELECT pi.image_url
+                         FROM product_image pi
+                         WHERE pi.product_id = p.id
+                         ORDER BY pi.sort_order ASC, pi.id ASC
+                         LIMIT 1), '') AS `cover`
+        FROM `product` p
+        WHERE p.user_id = #{userId}
+          AND p.status = 1
+          AND p.audit_status = 1
+        ORDER BY p.listed_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- order_status：0待付款 / 1待发货 / 2已发货 / 3已完成 / 4已取消 -->
+    <select id="selectSellStats" resultType="java.util.Map">
+        SELECT COUNT(CASE WHEN order_status = 3 THEN 1 END)                        AS `finishedCount`,
+               COALESCE(SUM(CASE WHEN order_status = 3 THEN total_amount END), 0)  AS `finishedAmount`,
+               COUNT(CASE WHEN order_status IN (1, 2, 3) THEN 1 END)               AS `paidCount`
+        FROM `order`
+        WHERE seller_id = #{userId}
+    </select>
+
+    <select id="selectBuyStats" resultType="java.util.Map">
+        SELECT COUNT(CASE WHEN order_status IN (1, 2, 3) THEN 1 END)                 AS `buyCount`,
+               COALESCE(SUM(CASE WHEN order_status IN (1, 2, 3) THEN total_amount END), 0) AS `buyAmount`
+        FROM `order`
+        WHERE buyer_id = #{userId}
+    </select>
+
+    <!-- 评价挂在商品上，按卖家聚合 -->
+    <select id="selectReviewSummary" resultType="java.util.Map">
+        SELECT COALESCE(ROUND(AVG(c.score), 1), 0) AS `avgScore`,
+               COUNT(*)                            AS `cnt`
+        FROM `comment` c
+        JOIN `product` p ON p.id = c.target_id
+        WHERE c.target_type = 'PRODUCT'
+          AND c.status = 1
+          AND c.score IS NOT NULL
+          AND p.user_id = #{userId}
+    </select>
+
+    <select id="selectRecentReviews" resultType="java.util.Map">
+        SELECT c.id          AS `id`,
+               c.score       AS `score`,
+               COALESCE(c.content, '') AS `content`,
+               c.created_at  AS `createdAt`,
+               COALESCE(u.name, '用户') AS `userName`,
+               u.role        AS `userRole`,
+               u.id          AS `userId`,
+               p.id          AS `productId`,
+               p.name        AS `productName`
+        FROM `comment` c
+        JOIN `product` p ON p.id = c.target_id
+        JOIN `user` u ON u.id = c.user_id
+        WHERE c.target_type = 'PRODUCT'
+          AND c.status = 1
+          AND p.user_id = #{userId}
+        ORDER BY c.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

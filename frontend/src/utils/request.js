@@ -43,7 +43,10 @@ async function request(url, options = {}) {
   }
 
   if (json.code !== 200) {
-    throw new Error(json.message || '操作失败')
+    // 带上业务码，页面据此区分「未开放主页(403)」与「用户不存在(404)」这类提示
+    const err = new Error(json.message || '操作失败')
+    err.code = json.code
+    throw err
   }
   return json.data
 }

@@ -1,8 +1,98 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    说明：这里把列清单直接写在每条语句里，不再抽 <sql id="baseColumns"> 片段。
+    原因是 <sql> 片段里只有一串裸列名（c.id, c.user_id, ...），IDE 会把它当成
+    一条完整的 SQL 语句去解析，从而报「应为 <statement> 或 DELIMITER」的错。
+    列清单写全之后，每条语句都是合法 SQL，IDE 与运行时的解析结果保持一致。
+-->
 <mapper namespace="com.example.farmerfinance.module.comment.mapper.CommentMapper">
 
-    <!-- 待实现 -->
+    <!-- 某个对象下的评论，倒序，带评论人昵称与身份 -->
+    <select id="selectByTarget" resultType="com.example.farmerfinance.module.comment.entity.Comment">
+        SELECT c.id, c.user_id, c.target_type, c.target_id, c.content, c.score,
+               c.parent_id, c.status, c.created_at,
+               u.name AS user_name,
+               u.role AS user_role
+        FROM `comment` c
+        JOIN `user` u ON u.id = c.user_id
+        WHERE c.target_type = #{targetType}
+          AND c.target_id = #{targetId}
+          AND c.status = 1
+        ORDER BY c.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- 某个对象下的评论总数 -->
+    <select id="countByTarget" resultType="int">
+        SELECT COUNT(*)
+        FROM `comment`
+        WHERE target_type = #{targetType}
+          AND target_id = #{targetId}
+          AND status = 1
+    </select>
+
+    <!-- 取出全部评分，Service 里算平均分与星级分布 -->
+    <select id="selectScores" resultType="java.lang.Integer">
+        SELECT score
+        FROM `comment`
+        WHERE target_type = #{targetType}
+          AND target_id = #{targetId}
+          AND status = 1
+          AND score IS NOT NULL
+    </select>
+
+    <!-- 查某个用户对某个对象是否已经评论过 -->
+    <select id="selectByUserAndTarget" resultType="com.example.farmerfinance.module.comment.entity.Comment">
+        SELECT c.id, c.user_id, c.target_type, c.target_id, c.content, c.score,
+               c.parent_id, c.status, c.created_at
+        FROM `comment` c
+        WHERE c.user_id = #{userId}
+          AND c.target_type = #{targetType}
+          AND c.target_id = #{targetId}
+          AND c.status = 1
+        ORDER BY c.created_at DESC
+        LIMIT 1
+    </select>
+
+    <!-- 按 ID 查评论，删除前校验归属 -->
+    <select id="selectById" resultType="com.example.farmerfinance.module.comment.entity.Comment">
+        SELECT c.id, c.user_id, c.target_type, c.target_id, c.content, c.score,
+               c.parent_id, c.status, c.created_at
+        FROM `comment` c
+        WHERE c.id = #{id}
+        LIMIT 1
+    </select>
+
+    <insert id="insert" parameterType="com.example.farmerfinance.module.comment.entity.Comment">
+        INSERT INTO `comment` (id, user_id, target_type, target_id, content, score, parent_id, status, created_at)
+        VALUES (#{id}, #{userId}, #{targetType}, #{targetId}, #{content}, #{score}, #{parentId}, #{status}, #{createdAt})
+    </insert>
+
+    <!-- 删除，带上 userId 保证只能删自己的 -->
+    <delete id="deleteById">
+        DELETE FROM `comment` WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+
+    <!-- 知识文章作者清理自己文章下的讨论，权限由 Service 校验 -->
+    <delete id="deleteAsAuthor">
+        DELETE FROM `comment` WHERE id = #{id}
+    </delete>
+
+    <!-- 文章删除时一并清掉它的讨论 -->
+    <delete id="deleteByTarget">
+        DELETE FROM `comment` WHERE target_type = #{targetType} AND target_id = #{targetId}
+    </delete>
+
+    <!-- 评价资格：必须是买过这件商品、且订单已完成的买家
+         order_status：0待付款/1待发货/2已发货/3已完成/4已取消，只认 3 -->
+    <select id="countFinishedOrders" resultType="int">
+        SELECT COUNT(*)
+        FROM `order`
+        WHERE buyer_id = #{userId}
+          AND product_id = #{productId}
+          AND order_status = 3
+    </select>
 
 </mapper>

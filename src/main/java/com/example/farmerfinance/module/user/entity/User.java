@@ -19,6 +19,12 @@ public class User {
     /** 用户昵称，默认取手机号后四位 */
     private String name;
 
+    /** 一句话简介，个人主页展示 */
+    private String intro;
+
+    /** 所在地区，个人主页展示 */
+    private String location;
+
     /** FARMER农户 / INVESTOR投资方 / FUNDER资金方 / EXPERT农业专家 / ADMIN管理员 */
     private String role;
 
@@ -61,6 +67,22 @@ public class User {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getIntro() {
+        return intro;
+    }
+
+    public void setIntro(String intro) {
+        this.intro = intro;
+    }
+
+    public String getLocation() {
+        return location;
+    }
+
+    public void setLocation(String location) {
+        this.location = location;
     }
 
     public String getRole() {

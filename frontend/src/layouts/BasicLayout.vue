@@ -12,11 +12,14 @@
           @click="handleClick(menu)"
         >
           {{ menu.title }}
+          <span v-if="menu.key === 'message' && chat.unread > 0" class="nav-badge">
+            {{ chat.unread > 99 ? '99+' : chat.unread }}
+          </span>
         </span>
       </div>
 
       <div class="nav-right">
-        <div class="nav-user">
+        <div class="nav-user" title="进入我的主页" @click="goProfile">
           <div class="nav-avatar">{{ avatarText }}</div>
           <span class="nav-uname">{{ user ? user.name || user.phone : '未登录' }}</span>
           <span class="nav-role">{{ roleText }}</span>
@@ -30,18 +33,31 @@
       <slot v-if="$slots.default" />
       <router-view v-else />
     </main>
+
+    <!-- 全局悬浮聊天窗：详情页点「联系农户」后在这里展开，最小化成右下角气泡 -->
+    <ChatWidget />
+    <!-- 新消息弹窗：右上角提示，点一下就能直接回 -->
+    <MessageNotice />
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MENUS, canAccess, menuPath, allowText } from '../config/menu'
 import { getUser, clearUser, roleName } from '../utils/auth'
+import { chat, refreshUnread } from '../utils/chat'
 import { toast } from '../utils/toast'
+import ChatWidget from '../components/ChatWidget.vue'
+import MessageNotice from '../components/MessageNotice.vue'
 
 const route = useRoute()
 const router = useRouter()
+
+onMounted(() => {
+  // 先拿一次角标；之后由新消息提醒的轮询（8 秒）顺带更新
+  refreshUnread()
+})
 
 const user = computed(() => getUser())
 const roleText = computed(() => (user.value ? roleName(user.value.role) : '访客'))
@@ -51,10 +67,21 @@ const avatarText = computed(() => {
   return name.slice(0, 1) || '?'
 })
 
-function isActive(menu) {
-  const role = user.value && user.value.role
+/** 右上角头像/昵称进入「我的主页」（管理员进的是仅自己可见的私密主页） */
+function goProfile() {
+  if (!getUser()) {
+    router.push('/login')
+    return
+  }
+  router.push('/profile')
+}
+
+function isActive(menu) {  const role = user.value && user.value.role
+  if (!role || !canAccess(menu, role)) return false
   const path = menuPath(menu, role)
-  return route.path === path || (path !== '/' && route.path.startsWith(path + '/'))
+  if (!path) return false
+  if (path === '/') return route.path === '/'
+  return route.path === path || route.path.startsWith(path + '/')
 }
 
 function handleClick(menu) {
@@ -67,11 +94,16 @@ function handleClick(menu) {
     toast('该功能仅对' + allowText(menu) + '开放', 'warn')
     return
   }
+  const target = menuPath(menu, current.role)
+  if (!target) {
+    toast('当前身份没有可进入的「' + menu.title + '」页面', 'warn')
+    return
+  }
   if (!menu.ready) {
     toast('「' + menu.title + '」模块还在开发中', 'info')
     return
   }
-  router.push(menuPath(menu, current.role))
+  router.push(target)
 }
 
 function handleLogout() {
@@ -99,6 +131,23 @@ function handleLogout() {
   color: #fff;
   background: var(--accent2);
   border-radius: 3px;
+}
+
+/* 消息未读角标 */
+.nav-badge {
+  display: inline-block;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  margin-left: 3px;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 15px;
+  color: #fff;
+  text-align: center;
+  background: var(--accent);
+  border-radius: 8px;
+  vertical-align: 1px;
 }
 
 @media (max-width: 860px) {

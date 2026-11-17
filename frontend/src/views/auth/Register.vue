@@ -19,8 +19,10 @@
           v-model.trim="form.phone"
           class="input-item item"
           type="tel"
+          inputmode="numeric"
           maxlength="11"
           placeholder="请输入 11 位手机号"
+          @input="form.phone = digitsOnly(form.phone)"
         />
 
         <label class="field-label">昵称<span>选填</span></label>
@@ -91,6 +93,7 @@ import { useRouter } from 'vue-router'
 import { register } from '../../api/user'
 import { setUser } from '../../utils/auth'
 import { toast } from '../../utils/toast'
+import { checkPhone, checkPassword, digitsOnly } from '../../utils/validate'
 
 const router = useRouter()
 
@@ -115,12 +118,14 @@ const ROLES = [
 async function handleRegister() {
   error.value = ''
 
-  if (!/^1\d{10}$/.test(form.phone)) {
-    error.value = '请输入 11 位手机号'
+  const phoneError = checkPhone(form.phone)
+  if (phoneError) {
+    error.value = phoneError
     return
   }
-  if (form.password.length < 6 || form.password.length > 20) {
-    error.value = '密码长度需为 6-20 位'
+  const pwdError = checkPassword(form.password)
+  if (pwdError) {
+    error.value = pwdError
     return
   }
   if (form.password !== form.confirm) {

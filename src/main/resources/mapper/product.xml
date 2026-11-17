@@ -4,7 +4,7 @@
 <mapper namespace="com.example.farmerfinance.module.product.mapper.ProductMapper">
 
     <sql id="baseColumns">
-        p.id, p.user_id, p.name, p.category, p.price, p.unit, p.stock,
+        p.id, p.user_id, p.name, p.category, p.price, p.unit, p.stock, p.view_count,
         p.product_detail, p.audit_status, p.audit_remark, p.audited_at,
         p.status, p.listed_at, p.updated_at
     </sql>
@@ -87,8 +87,83 @@
         WHERE id = #{id}
     </update>
 
+    <!-- 浏览量自增：直接在数据库里加一，避免并发下读改写丢计数 -->
+    <update id="increaseViewCount">
+        UPDATE `product` SET view_count = view_count + 1 WHERE id = #{id}
+    </update>
+
+    <!--
+        下单扣库存：stock >= count 写在 WHERE 里，两个人同时抢最后一件时只有一个人能更新成功，
+        返回 0 就由 Service 抛「库存不足」并回滚整单。
+    -->
+    <update id="decreaseStock">
+        UPDATE `product`
+        SET stock = stock - #{count}, updated_at = NOW()
+        WHERE id = #{id} AND stock &gt;= #{count}
+    </update>
+
+    <!-- 取消订单把货还回库存 -->
+    <update id="increaseStock">
+        UPDATE `product`
+        SET stock = stock + #{count}, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
     <select id="countByAudit" resultType="int">
         SELECT COUNT(*) FROM `product` WHERE audit_status = #{auditStatus}
+    </select>
+
+    <!-- 货源大厅：只有审核通过 + 在售 + 有库存的商品对买家可见 -->
+    <select id="selectForHall" resultType="com.example.farmerfinance.module.product.entity.Product">
+        SELECT
+        <include refid="baseColumns"/>,
+        u.name AS farmer_name,
+        (SELECT pi.image_url
+         FROM product_image pi
+         WHERE pi.product_id = p.id
+         ORDER BY pi.sort_order ASC, pi.id ASC
+         LIMIT 1) AS cover
+        FROM `product` p
+        JOIN `user` u ON u.id = p.user_id
+        WHERE p.audit_status = 1
+          AND p.status = 1
+          AND p.stock &gt; 0
+        <if test="category != null and category != ''">
+            AND p.category = #{category}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (p.name LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        <choose>
+            <when test="sort == 'priceAsc'">
+                ORDER BY p.price ASC, p.id DESC
+            </when>
+            <when test="sort == 'priceDesc'">
+                ORDER BY p.price DESC, p.id DESC
+            </when>
+            <otherwise>
+                ORDER BY p.listed_at DESC, p.id DESC
+            </otherwise>
+        </choose>
+        LIMIT #{limit}
+    </select>
+
+    <!-- 商品详情：不管上下架都查出来，可见性由 Service 判断 -->
+    <select id="selectDetailById" resultType="com.example.farmerfinance.module.product.entity.Product">
+        SELECT
+        <include refid="baseColumns"/>,
+        u.name AS farmer_name,
+        u.phone AS farmer_phone,
+        (SELECT pi.image_url
+         FROM product_image pi
+         WHERE pi.product_id = p.id
+         ORDER BY pi.sort_order ASC, pi.id ASC
+         LIMIT 1) AS cover
+        FROM `product` p
+        JOIN `user` u ON u.id = p.user_id
+        WHERE p.id = #{id}
+        LIMIT 1
     </select>
 
 </mapper>

@@ -3,6 +3,40 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.farmerfinance.module.wallet.mapper.WalletMapper">
 
-    <!-- 待实现 -->
+    <select id="selectByUserId" resultType="com.example.farmerfinance.module.wallet.entity.Wallet">
+        SELECT id, user_id, balance, frozen_amount, pay_password, created_at, updated_at
+        FROM `wallet`
+        WHERE user_id = #{userId}
+    </select>
+
+    <!--
+        余额变动前先锁这一行：后面的 balance_after 要用「变动后的余额」，
+        不锁的话两个请求同时扣款会算出同一个余额快照，流水列就对不上了。
+    -->
+    <select id="selectForUpdate" resultType="com.example.farmerfinance.module.wallet.entity.Wallet">
+        SELECT id, user_id, balance, frozen_amount, pay_password, created_at, updated_at
+        FROM `wallet`
+        WHERE user_id = #{userId}
+        FOR UPDATE
+    </select>
+
+    <insert id="insert" parameterType="com.example.farmerfinance.module.wallet.entity.Wallet">
+        INSERT INTO `wallet` (id, user_id, balance, frozen_amount, pay_password, created_at, updated_at)
+        VALUES (#{id}, #{userId}, #{balance}, #{frozenAmount}, #{payPassword}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="addBalance">
+        UPDATE `wallet` SET balance = balance + #{amount} WHERE user_id = #{userId}
+    </update>
+
+    <!-- 余额不足时这里影响 0 行，Service 据此给出提示，而不是先查再扣 -->
+    <update id="deductBalance">
+        UPDATE `wallet` SET balance = balance - #{amount}
+        WHERE user_id = #{userId} AND balance &gt;= #{amount}
+    </update>
+
+    <update id="updatePayPassword">
+        UPDATE `wallet` SET pay_password = #{payPassword} WHERE user_id = #{userId}
+    </update>
 
 </mapper>

@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS `user` (
   `phone`      VARCHAR(11)  NOT NULL COMMENT '手机号，登录账号',
   `password`   VARCHAR(20)  NOT NULL COMMENT '登录密码',
   `name`       VARCHAR(15)  DEFAULT NULL COMMENT '用户昵称，默认取手机号后四位',
+  `intro`      VARCHAR(120) DEFAULT NULL COMMENT '一句话简介，个人主页展示',
+  `location`   VARCHAR(50)  DEFAULT NULL COMMENT '所在地区，个人主页展示',
   `role`       VARCHAR(10)  NOT NULL DEFAULT 'FARMER' COMMENT 'FARMER农户/INVESTOR投资方/PARTNER合作方/ADMIN管理员',
   `status`     TINYINT      NOT NULL DEFAULT 1 COMMENT '1正常/0禁用',
   `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '注册时间',
@@ -38,6 +40,7 @@ CREATE TABLE IF NOT EXISTS `product` (
   `price`          DECIMAL(10,2) NOT NULL COMMENT '销售单价，元/单位（单位见 unit 字段）',
   `unit`           VARCHAR(10)   NOT NULL DEFAULT '斤' COMMENT '计价与库存单位：斤/公斤/个/只/尾/棵/把/捆/袋/盒/箱/筐',
   `stock`          INT           NOT NULL DEFAULT 0 COMMENT '库存数量，单位同 unit',
+  `view_count`     INT           NOT NULL DEFAULT 0 COMMENT '累计浏览量，进入商品详情页加一',
   `product_detail` VARCHAR(500)  DEFAULT NULL COMMENT '商品描述',
   `audit_status`   TINYINT       NOT NULL DEFAULT 0 COMMENT '0待审核/1审核通过/2审核驳回',
   `status`         TINYINT       NOT NULL DEFAULT 1 COMMENT '1在售/0已下架',
@@ -81,8 +84,11 @@ CREATE TABLE IF NOT EXISTS `order` (
   `unit_price`   DECIMAL(10,2) NOT NULL COMMENT '成交单价快照',
   `total_amount` DECIMAL(10,2) NOT NULL COMMENT '订单总金额',
   `address`      VARCHAR(200)  NOT NULL COMMENT '收货地址',
+  `receiver_name`  VARCHAR(20) NOT NULL DEFAULT '' COMMENT '收货人',
+  `receiver_phone` VARCHAR(20) NOT NULL DEFAULT '' COMMENT '收货电话',
   `order_status` TINYINT       NOT NULL DEFAULT 0 COMMENT '0待付款/1待发货/2已发货/3已完成/4已取消',
   `pay_status`   TINYINT       NOT NULL DEFAULT 0 COMMENT '0未支付/1已支付/2已退款',
+  `shipped_at`   DATETIME      DEFAULT NULL COMMENT '发货时间',
   `remark`       VARCHAR(200)  DEFAULT NULL COMMENT '订单备注',
   `created_at`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '下单时间',
   `finished_at`  DATETIME      DEFAULT NULL COMMENT '完成时间',
@@ -91,6 +97,8 @@ CREATE TABLE IF NOT EXISTS `order` (
   KEY `idx_order_seller_id` (`seller_id`),
   KEY `idx_order_product_id` (`product_id`),
   KEY `idx_order_order_status` (`order_status`),
+  KEY `idx_order_buyer_status_created` (`buyer_id`, `order_status`, `created_at`),
+  KEY `idx_order_seller_status_created` (`seller_id`, `order_status`, `created_at`),
   CONSTRAINT `fk_order_seller_user` FOREIGN KEY (`seller_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_order_buyer_user` FOREIGN KEY (`buyer_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_order_product` FOREIGN KEY (`product_id`) REFERENCES `product` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
@@ -140,11 +148,14 @@ CREATE TABLE IF NOT EXISTS `bill` (
   `trade_type`    ENUM('入账','出账') NOT NULL COMMENT '交易类型',
   `amount`        DECIMAL(12,2) NOT NULL COMMENT '交易金额，恒为正数',
   `balance_after` DECIMAL(12,2) NOT NULL COMMENT '交易后余额',
-  `biz_type`      VARCHAR(20)   NOT NULL COMMENT 'ORDER订单/LOAN放款/REPAY还款/RECHARGE充值',
+  `biz_type`      VARCHAR(20)   NOT NULL COMMENT 'ORDER订单/LOAN放款/REPAY还款/RECHARGE充值/WITHDRAW提现',
+  `related_id`    VARCHAR(20)   DEFAULT NULL COMMENT '关联业务ID，如订单ID',
   `remark`        VARCHAR(100)  DEFAULT NULL COMMENT '备注信息',
   `created_at`    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '交易时间',
   PRIMARY KEY (`id`),
   KEY `idx_bill_user_id_created_at` (`user_id`, `created_at`),
+  KEY `idx_bill_related_id` (`related_id`),
+  KEY `idx_bill_user_biz` (`user_id`, `biz_type`, `created_at`),
   CONSTRAINT `fk_bill_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='账号流水表';
 
@@ -155,16 +166,19 @@ CREATE TABLE IF NOT EXISTS `message` (
   `id`          VARCHAR(20)  NOT NULL COMMENT '消息ID',
   `sender_id`   VARCHAR(20)  NOT NULL COMMENT '发送人ID',
   `receiver_id` VARCHAR(20)  NOT NULL COMMENT '接收人ID',
+  `product_id`  VARCHAR(20)  DEFAULT NULL COMMENT '关联商品ID，咨询上下文，可为空',
   `content`     VARCHAR(500) NOT NULL COMMENT '消息内容',
   `type`        TINYINT      NOT NULL DEFAULT 0 COMMENT '0系统通知/1咨询提问/2答复回复/3平台公告',
   `status`      TINYINT      NOT NULL DEFAULT 0 COMMENT '0未读/1已读',
-  `created_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发送时间',
-  `read_at`     DATETIME     DEFAULT NULL COMMENT '阅读时间',
+  `created_at`  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '发送时间',
+  `read_at`     DATETIME(3)  DEFAULT NULL COMMENT '阅读时间',
   PRIMARY KEY (`id`),
   KEY `idx_message_receiver_id_status` (`receiver_id`, `status`),
   KEY `idx_message_sender_id` (`sender_id`),
+  KEY `idx_message_product_id` (`product_id`),
   CONSTRAINT `fk_message_sender_user` FOREIGN KEY (`sender_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
-  CONSTRAINT `fk_message_receiver_user` FOREIGN KEY (`receiver_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
+  CONSTRAINT `fk_message_receiver_user` FOREIGN KEY (`receiver_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `fk_message_product` FOREIGN KEY (`product_id`) REFERENCES `product` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息表';
 
 -- ---------------------------------------------------------------------

@@ -3,6 +3,64 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.farmerfinance.module.cart.mapper.CartMapper">
 
-    <!-- 待实现 -->
+    <insert id="insert" parameterType="com.example.farmerfinance.module.cart.entity.Cart">
+        INSERT INTO `cart` (id, user_id, product_id, `count`, unit, unit_price, added_at)
+        VALUES (#{id}, #{userId}, #{productId}, #{count}, #{unit}, #{unitPrice}, #{addedAt})
+    </insert>
+
+    <select id="selectByUserAndProduct" resultType="com.example.farmerfinance.module.cart.entity.Cart">
+        SELECT id, user_id, product_id, `count`, unit, unit_price, added_at
+        FROM `cart`
+        WHERE user_id = #{userId}
+          AND product_id = #{productId}
+        LIMIT 1
+    </select>
+
+    <!-- 购物车列表：商品被删除时外键级联会一并清掉购物车行，所以这里可以放心 JOIN -->
+    <select id="selectByUserId" resultType="com.example.farmerfinance.module.cart.entity.Cart">
+        SELECT
+            c.id, c.user_id, c.product_id, c.`count`, c.unit, c.unit_price, c.added_at,
+            p.name AS product_name,
+            p.category,
+            p.stock,
+            p.audit_status,
+            p.status,
+            p.price,
+            u.name AS farmer_name,
+            (SELECT pi.image_url
+             FROM product_image pi
+             WHERE pi.product_id = p.id
+             ORDER BY pi.sort_order ASC, pi.id ASC
+             LIMIT 1) AS cover
+        FROM `cart` c
+        JOIN `product` p ON p.id = c.product_id
+        JOIN `user` u ON u.id = p.user_id
+        WHERE c.user_id = #{userId}
+        ORDER BY c.added_at DESC, c.id DESC
+    </select>
+
+    <select id="selectById" resultType="com.example.farmerfinance.module.cart.entity.Cart">
+        SELECT id, user_id, product_id, `count`, unit, unit_price, added_at
+        FROM `cart`
+        WHERE id = #{id}
+        LIMIT 1
+    </select>
+
+    <update id="updateCount">
+        UPDATE `cart`
+        SET `count` = #{count}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM `cart`
+        WHERE id = #{id}
+          AND user_id = #{userId}
+    </delete>
+
+    <delete id="deleteByUserId">
+        DELETE FROM `cart` WHERE user_id = #{userId}
+    </delete>
 
 </mapper>

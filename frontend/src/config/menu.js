@@ -18,16 +18,23 @@ export const MENUS = [
     },
     ready: false
   },
-  { key: 'knowledge', title: '农业知识', path: '/knowledge', roles: ALL, ready: false },
-  { key: 'message', title: '问答', path: '/messages', roles: ALL, ready: false },
+  { key: 'knowledge', title: '农业知识', path: '/knowledge', roles: ALL, ready: true },
+  { key: 'message', title: '消息', path: '/messages', roles: ALL, ready: true },
+  { key: 'order', title: '订单', path: '/orders', roles: ALL, ready: true },
   { key: 'appoint', title: '预约', path: '/appoints', roles: ['FARMER', 'EXPERT', 'ADMIN'], ready: false },
-  { key: 'wallet', title: '钱包', path: '/wallet', roles: ALL, ready: false },
+  { key: 'wallet', title: '钱包', path: '/wallet', roles: ALL, ready: true },
   { key: 'myProduct', title: '我的货源', path: '/my-products', roles: ['FARMER'], ready: true },
   { key: 'admin', title: '管理后台', path: '/admin/products', roles: ['ADMIN'], ready: true }
 ]
 
+/**
+ * 取菜单在当前身份下的落地路径。
+ * 注意：不能回退成 '/'，否则像「融资」这种只配了 rolePaths 的菜单，
+ * 在没有对应身份路径时会和首页撞成同一个地址，导致两个菜单同时高亮。
+ * 没有可用路径就返回 null，由调用方决定是禁用还是拦截。
+ */
 export function menuPath(menu, role) {
-  if (menu.rolePaths && menu.rolePaths[role]) return menu.rolePaths[role]
+  if (menu.rolePaths) return menu.rolePaths[role] || null
   return menu.path || '/'
 }
 

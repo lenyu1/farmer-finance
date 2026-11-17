@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -43,6 +44,12 @@ public class ProductService {
 
     /** 我的货源一次返回的上限，农户自己商品不多，暂不分页 */
     private static final int LIST_LIMIT = 200;
+
+    /** 货源大厅一次返回的上限，暂不分页，前端滚动浏览 */
+    private static final int HALL_LIMIT = 60;
+
+    /** 大厅排序白名单 */
+    private static final Set<String> SORTS = Set.of("latest", "priceAsc", "priceDesc");
 
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -165,6 +172,105 @@ public class ProductService {
     }
 
     /**
+     * 货源大厅：所有买家都能看到的在售商品
+     *
+     * 与“我的货源”的区别是只出审核通过（audit_status=1）、在售（status=1）且还有库存的商品。
+     *
+     * @param category 品类，空或“全部”表示不筛选
+     * @param keyword  商品名或农户昵称的关键词，可空
+     * @param sort     latest / priceAsc / priceDesc，其它值按 latest 处理
+     */
+    public List<Map<String, Object>> listHall(String category, String keyword, String sort) {
+        String cat = text(category);
+        if (!cat.isEmpty() && !"全部".equals(cat) && !CATEGORIES.contains(cat)) {
+            throw new BusinessException("品类不存在");
+        }
+        String kw = text(keyword);
+        if (kw.length() > 30) {
+            throw new BusinessException("搜索关键词最多 30 个字");
+        }
+        String order = text(sort);
+        if (!SORTS.contains(order)) {
+            order = "latest";
+        }
+
+        List<Product> list = productMapper.selectForHall(
+                "全部".equals(cat) ? null : cat,
+                kw.isEmpty() ? null : kw,
+                order,
+                HALL_LIMIT);
+
+        List<Map<String, Object>> result = new ArrayList<>(list.size());
+        for (Product p : list) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", p.getId());
+            item.put("name", p.getName());
+            item.put("category", p.getCategory());
+            item.put("price", p.getPrice());
+            item.put("unit", p.getUnit());
+            item.put("stock", p.getStock());
+            item.put("viewCount", p.getViewCount() == null ? 0 : p.getViewCount());
+            item.put("cover", p.getCover());
+            item.put("farmerName", p.getFarmerName());
+            item.put("listedAt", p.getListedAt() == null ? "" : p.getListedAt().format(DT));
+            item.put("hoursAgo", hoursAgo(p.getListedAt()));
+            result.add(item);
+        }
+        return result;
+    }
+
+    /**
+     * 商品详情
+     *
+     * 未通过审核或已下架的商品，只有发布者本人和管理员能看，其他人一律按“不存在”处理，
+     * 避免买家通过猜 id 看到还在审核中的货源。
+     */
+    public Map<String, Object> detail(String userId, String productId) {
+        if (productId == null || productId.isBlank()) {
+            throw new BusinessException("商品不存在");
+        }
+
+        Product p = productMapper.selectDetailById(productId.trim());
+        if (p == null) {
+            throw new BusinessException("商品不存在或已删除");
+        }
+
+        boolean onSale = p.getAuditStatus() != null && p.getAuditStatus() == 1
+                && p.getStatus() != null && p.getStatus() == 1;
+        if (!onSale) {
+            User viewer = loginUser(userId);
+            boolean allowed = viewer != null
+                    && (viewer.getId().equals(p.getUserId()) || "ADMIN".equals(viewer.getRole()));
+            if (!allowed) {
+                throw new BusinessException("该商品已下架或未通过审核");
+            }
+        }
+
+        // 能走到这里说明这次浏览是有效的，浏览量加一
+        // 用数据库自增而不是读出来加一再写回，避免并发下丢失计数
+        productMapper.increaseViewCount(p.getId());
+        int viewCount = (p.getViewCount() == null ? 0 : p.getViewCount()) + 1;
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", p.getId());
+        data.put("name", p.getName());
+        data.put("category", p.getCategory());
+        data.put("price", p.getPrice());
+        data.put("unit", p.getUnit());
+        data.put("stock", p.getStock());
+        data.put("viewCount", viewCount);
+        data.put("detail", p.getProductDetail() == null ? "" : p.getProductDetail());
+        data.put("images", productImageMapper.selectUrlsByProductId(p.getId()));
+        data.put("farmerId", p.getUserId());
+        data.put("farmerName", p.getFarmerName() == null ? "农户" : p.getFarmerName());
+        data.put("farmerPhone", maskPhone(p.getFarmerPhone()));
+        data.put("statusText", statusText(p));
+        data.put("onSale", onSale);
+        data.put("listedAt", p.getListedAt() == null ? "" : p.getListedAt().format(DT));
+        return data;
+    }
+
+    /**
      * 删除商品：先删数据库（图片记录由外键级联删除），再删磁盘上的图片文件
      *
      * @return 实际删除的图片文件数量
@@ -197,6 +303,34 @@ public class ProductService {
     }
 
     /* ---------------- 校验与工具 ---------------- */
+
+    /** 距离上架过去了多少小时，大厅用来算“新上架”角标 */
+    private int hoursAgo(LocalDateTime listedAt) {
+        if (listedAt == null) {
+            return 9999;
+        }
+        long minutes = Duration.between(listedAt, LocalDateTime.now()).toMinutes();
+        if (minutes < 0) {
+            return 0;
+        }
+        return (int) (minutes / 60);
+    }
+
+    /** 手机号脱敏：138****0001，详情页展示用 */
+    private String maskPhone(String phone) {
+        if (phone == null || phone.length() < 7) {
+            return "";
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
+    }
+
+    /** 可选的登录用户：没登录返回 null，不抛异常 */
+    private User loginUser(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return null;
+        }
+        return userMapper.selectById(userId.trim());
+    }
 
     private User requireFarmer(String userId) {
         if (userId == null || userId.isBlank()) {

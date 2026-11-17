@@ -18,6 +18,22 @@ export function listMyProducts() {
 }
 
 /**
+ * 货源大厅：审核通过且在售的商品
+ *
+ * @param {{category?:string, keyword?:string, sort?:'latest'|'priceAsc'|'priceDesc'}} params
+ */
+export function listProducts(params) {
+  return http.get('/api/product', params)
+}
+
+/**
+ * 商品详情，含全部图片与农户信息
+ */
+export function getProduct(id) {
+  return http.get('/api/product/' + id)
+}
+
+/**
  * 删除商品，后端会同时清理 product_image 记录和磁盘图片文件
  */
 export function deleteProduct(id) {

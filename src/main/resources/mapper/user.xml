@@ -1,28 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    说明：列清单直接写在每条语句里，不抽 <sql> 片段。
+    <sql> 里只有一串裸列名时，IDE 会把它当成一条完整 SQL 去解析并报
+    「应为 <statement> 或 DELIMITER」，内联后每条语句都是合法 SQL。
+-->
 <mapper namespace="com.example.farmerfinance.module.user.mapper.UserMapper">
 
-    <sql id="baseColumns">
-        id, phone, password, name, role, status, created_at, updated_at
-    </sql>
-
     <select id="selectByPhone" resultType="com.example.farmerfinance.module.user.entity.User">
-        SELECT
-        <include refid="baseColumns"/>
+        SELECT id, phone, password, name, intro, location, role, status, created_at, updated_at
         FROM `user`
         WHERE phone = #{phone}
         LIMIT 1
     </select>
 
     <insert id="insert" parameterType="com.example.farmerfinance.module.user.entity.User">
-        INSERT INTO `user` (id, phone, password, name, role, status)
-        VALUES (#{id}, #{phone}, #{password}, #{name}, #{role}, #{status})
+        INSERT INTO `user` (id, phone, password, name, intro, location, role, status)
+        VALUES (#{id}, #{phone}, #{password}, #{name}, #{intro}, #{location}, #{role}, #{status})
     </insert>
 
     <select id="selectById" resultType="com.example.farmerfinance.module.user.entity.User">
-        SELECT
-        <include refid="baseColumns"/>
+        SELECT id, phone, password, name, intro, location, role, status, created_at, updated_at
+        FROM `user`
+        WHERE id = #{id}
+        LIMIT 1
+    </select>
+
+    <!-- 个人主页资料卡：不含密码 -->
+    <select id="selectCard" resultType="com.example.farmerfinance.module.user.entity.User">
+        SELECT id, phone, name, intro, location, role, status, created_at
         FROM `user`
         WHERE id = #{id}
         LIMIT 1
@@ -47,6 +54,16 @@
 
     <update id="updateStatus">
         UPDATE `user` SET status = #{status}, updated_at = NOW() WHERE id = #{id}
+    </update>
+
+    <!-- 个人资料修改，昵称/简介/地区都允许留空（前端已做长度校验） -->
+    <update id="updateProfile">
+        UPDATE `user`
+        SET name      = #{name},
+            intro     = #{intro},
+            location  = #{location},
+            updated_at = NOW()
+        WHERE id = #{id}
     </update>
 
     <select id="countByRole" resultType="java.util.Map">

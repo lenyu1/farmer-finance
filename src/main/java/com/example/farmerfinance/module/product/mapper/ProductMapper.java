@@ -53,7 +53,35 @@ public interface ProductMapper {
     int updateStatus(@Param("id") String id, @Param("status") Integer status);
 
     /**
+     * 浏览量加一，详情页每次打开调用一次
+     */
+    int increaseViewCount(@Param("id") String id);
+
+    /**
      * 按审核状态统计数量，后台顶部数字用
      */
     int countByAudit(@Param("auditStatus") Integer auditStatus);
+
+    /**
+     * 货源大厅：只出审核通过、在售且有库存的商品，可按品类/关键词筛选并排序
+     */
+    List<Product> selectForHall(@Param("category") String category,
+                                @Param("keyword") String keyword,
+                                @Param("sort") String sort,
+                                @Param("limit") int limit);
+
+    /**
+     * 商品详情：带发布人昵称与手机号，大厅详情页用
+     */
+    Product selectDetailById(@Param("id") String id);
+
+    /**
+     * 下单扣库存：带 stock >= count 条件，返回 0 表示库存不够（并发下也不会超卖）
+     */
+    int decreaseStock(@Param("id") String id, @Param("count") int count);
+
+    /**
+     * 取消订单回滚库存
+     */
+    int increaseStock(@Param("id") String id, @Param("count") int count);
 }

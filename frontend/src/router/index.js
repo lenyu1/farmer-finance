@@ -43,6 +43,87 @@ const routes = [
         meta: { roles: ['FARMER'], allowText: '农户', title: '发布货源' }
       },
       {
+        path: 'product/:id',
+        name: 'productDetail',
+        component: () => import('../views/product/ProductDetail.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '商品详情' }
+      },
+      {
+        path: 'cart',
+        name: 'cart',
+        component: () => import('../views/cart/Cart.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '购物车' }
+      },
+      {
+        path: 'orders',
+        name: 'orders',
+        component: () => import('../views/order/Orders.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '我的订单'
+        }
+      },
+      {
+        path: 'messages',
+        name: 'messages',
+        component: () => import('../views/message/Messages.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '消息' }
+      },
+      {
+        path: 'wallet',
+        name: 'wallet',
+        component: () => import('../views/wallet/Wallet.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '我的钱包' }
+      },
+      {
+        path: 'knowledge',
+        name: 'knowledge',
+        component: () => import('../views/knowledge/KnowledgeList.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '农业知识'
+        }
+      },
+      {
+        path: 'knowledge/new',
+        name: 'knowledgeNew',
+        component: () => import('../views/knowledge/KnowledgeEdit.vue'),
+        meta: { roles: ['EXPERT'], allowText: '农业专家', title: '写文章' }
+      },
+      {
+        path: 'knowledge/:id',
+        name: 'knowledgeDetail',
+        component: () => import('../views/knowledge/KnowledgeDetail.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '农业知识'
+        }
+      },
+      {
+        path: 'knowledge/:id/edit',
+        name: 'knowledgeEdit',
+        component: () => import('../views/knowledge/KnowledgeEdit.vue'),
+        meta: { roles: ['EXPERT'], allowText: '农业专家', title: '编辑文章' }
+      },
+      {
+        path: 'profile',
+        name: 'myProfile',
+        component: () => import('../views/user/Profile.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '我的主页'
+        }
+      },
+      {
+        path: 'u/:id',
+        name: 'userProfile',
+        component: () => import('../views/user/Profile.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '个人主页'
+        }
+      },
+      {
         path: 'admin',
         redirect: '/admin/products'
       },

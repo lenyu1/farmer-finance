@@ -3,8 +3,12 @@ package com.example.farmerfinance.module.user.controller;
 import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.common.result.Result;
 import com.example.farmerfinance.module.user.service.UserService;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -52,5 +56,36 @@ public class UserController {
                 body.get("name"),
                 body.get("role")
         ));
+    }
+
+    /**
+     * 自己的个人主页（含完整手机号）
+     */
+    @GetMapping("/profile")
+    public Result<Map<String, Object>> myProfile(
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return Result.ok(userService.profile(userId, userId));
+    }
+
+    /**
+     * 查看某个人的个人主页
+     * 管理员主页只对本人开放，其他人访问返回 code=403「该用户未开放个人主页」
+     */
+    @GetMapping("/{id}/profile")
+    public Result<Map<String, Object>> profile(
+            @PathVariable("id") String id,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return Result.ok(userService.profile(userId, id));
+    }
+
+    /**
+     * 修改个人资料
+     * 入参：{ "name": "张三", "intro": "一句话简介", "location": "浙江杭州" }
+     */
+    @PutMapping("/profile")
+    public Result<Map<String, Object>> updateProfile(
+            @RequestBody(required = false) Map<String, Object> body,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return Result.ok("资料已更新", userService.updateProfile(userId, body));
     }
 }

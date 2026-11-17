@@ -29,6 +29,9 @@ public class Product {
     /** 库存数量，单位同 unit */
     private Integer stock;
 
+    /** 累计浏览量，进入详情页加一，首页卡片与详情页展示 */
+    private Integer viewCount;
+
     /** 商品描述 */
     private String productDetail;
 
@@ -113,6 +116,14 @@ public class Product {
 
     public void setStock(Integer stock) {
         this.stock = stock;
+    }
+
+    public Integer getViewCount() {
+        return viewCount;
+    }
+
+    public void setViewCount(Integer viewCount) {
+        this.viewCount = viewCount;
     }
 
     public String getProductDetail() {

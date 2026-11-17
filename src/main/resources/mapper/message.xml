@@ -3,6 +3,109 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.farmerfinance.module.message.mapper.MessageMapper">
 
-    <!-- 待实现 -->
+    <insert id="insert" parameterType="com.example.farmerfinance.module.message.entity.Message">
+        INSERT INTO `message` (id, sender_id, receiver_id, product_id, content, `type`, `status`, created_at)
+        VALUES (#{id}, #{senderId}, #{receiverId}, #{productId}, #{content}, #{type}, #{status}, #{createdAt})
+    </insert>
+
+    <!--
+        会话列表：先把「我参与的消息」按对方分组编号，每组只留最新一条（rn = 1），
+        再关联用户拿昵称身份、关联商品拿咨询商品名，并统计该会话里对方发给我的未读数。
+        商品被删除时 product_id 会被置空，所以这里必须是 LEFT JOIN。
+    -->
+    <select id="selectConversations" resultType="com.example.farmerfinance.module.message.entity.Message">
+        SELECT
+            t.peer_id    AS peer_id,
+            u.name       AS peer_name,
+            u.role       AS peer_role,
+            t.content    AS last_content,
+            t.created_at AS last_time,
+            t.product_id AS product_id,
+            p.name       AS product_name,
+            (SELECT COUNT(*)
+             FROM `message` m2
+             WHERE m2.sender_id = t.peer_id
+               AND m2.receiver_id = #{userId}
+               AND m2.status = 0) AS unread
+        FROM (
+            SELECT
+                IF(sender_id = #{userId}, receiver_id, sender_id) AS peer_id,
+                content,
+                created_at,
+                product_id,
+                ROW_NUMBER() OVER (
+                    PARTITION BY IF(sender_id = #{userId}, receiver_id, sender_id)
+                    ORDER BY created_at DESC, id DESC
+                ) AS rn
+            FROM `message`
+            WHERE sender_id = #{userId} OR receiver_id = #{userId}
+        ) t
+        JOIN `user` u ON u.id = t.peer_id
+        LEFT JOIN `product` p ON p.id = t.product_id
+        WHERE t.rn = 1
+        ORDER BY t.created_at DESC
+        LIMIT 100
+    </select>
+
+    <select id="selectThread" resultType="com.example.farmerfinance.module.message.entity.Message">
+        SELECT
+            m.id, m.sender_id, m.receiver_id, m.product_id, m.content,
+            m.`type`, m.`status`, m.created_at, m.read_at,
+            p.name AS product_name
+        FROM `message` m
+        LEFT JOIN `product` p ON p.id = m.product_id
+        WHERE (m.sender_id = #{userId} AND m.receiver_id = #{peerId})
+           OR (m.sender_id = #{peerId} AND m.receiver_id = #{userId})
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countThread" resultType="int">
+        SELECT COUNT(*)
+        FROM `message` m
+        WHERE (m.sender_id = #{userId} AND m.receiver_id = #{peerId})
+           OR (m.sender_id = #{peerId} AND m.receiver_id = #{userId})
+    </select>
+
+    <!--
+        新消息提醒：只取「别人发给我」且晚于游标的消息。
+        游标是（created_at, id）：时间更大的都算新的；时间相同时再用 ID 比较，
+        这样同一毫秒里连发几条也不会重复或漏掉。sinceId 为空串时表示只有时间基线。
+    -->
+    <select id="selectReceivedSince" resultType="com.example.farmerfinance.module.message.entity.Message">
+        SELECT
+            m.id,
+            m.sender_id  AS peer_id,
+            u.name       AS peer_name,
+            u.role       AS peer_role,
+            m.content,
+            m.created_at,
+            m.product_id AS product_id,
+            p.name       AS product_name
+        FROM `message` m
+        JOIN `user` u ON u.id = m.sender_id
+        LEFT JOIN `product` p ON p.id = m.product_id
+        WHERE m.receiver_id = #{userId}
+          AND (m.created_at &gt; #{sinceTime}
+               OR (m.created_at = #{sinceTime} AND m.id &gt; #{sinceId}))
+        ORDER BY m.created_at ASC, m.id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countUnread" resultType="int">
+        SELECT COUNT(*)
+        FROM `message`
+        WHERE receiver_id = #{userId}
+          AND `status` = 0
+    </select>
+
+    <update id="markRead">
+        UPDATE `message`
+        SET `status` = 1,
+            read_at = NOW()
+        WHERE receiver_id = #{userId}
+          AND sender_id = #{peerId}
+          AND `status` = 0
+    </update>
 
 </mapper>

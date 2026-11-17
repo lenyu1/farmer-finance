@@ -3,6 +3,74 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.farmerfinance.module.wallet.mapper.BillMapper">
 
-    <!-- 待实现 -->
+    <insert id="insert" parameterType="com.example.farmerfinance.module.wallet.entity.Bill">
+        INSERT INTO `bill`
+            (id, user_id, trade_type, amount, balance_after, biz_type, related_id, remark, created_at)
+        VALUES
+            (#{id}, #{userId}, #{tradeType}, #{amount}, #{balanceAfter}, #{bizType}, #{relatedId}, #{remark}, #{createdAt})
+    </insert>
+
+    <!-- hideRecharge = true 时把充值流水整类剔掉：充值只是把银行卡的钱搬进钱包，
+         不是真正赚到的钱，钱包页用来看「真实收支」时要能排除掉 -->
+    <sql id="billWhere">
+        WHERE user_id = #{userId}
+        <if test="tradeType != null and tradeType != ''">
+            AND trade_type = #{tradeType}
+        </if>
+        <if test="bizType != null and bizType != ''">
+            AND biz_type = #{bizType}
+        </if>
+        <if test="hideRecharge">
+            AND biz_type &lt;&gt; 'RECHARGE'
+        </if>
+        <if test="startTime != null">
+            AND created_at &gt;= #{startTime}
+        </if>
+        <if test="endTime != null">
+            AND created_at &lt; #{endTime}
+        </if>
+    </sql>
+
+    <!-- 同一秒可能写入多条（付款、退款），按 id 倒序兜底，顺序才稳定 -->
+    <select id="selectPage" resultType="com.example.farmerfinance.module.wallet.entity.Bill">
+        SELECT id, user_id, trade_type, amount, balance_after, biz_type, related_id, remark, created_at
+        FROM `bill`
+        <include refid="billWhere"/>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countPage" resultType="int">
+        SELECT COUNT(*) FROM `bill`
+        <include refid="billWhere"/>
+    </select>
+
+    <select id="sumAmount" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(amount), 0) FROM `bill`
+        WHERE user_id = #{userId} AND trade_type = #{tradeType}
+        <if test="hideRecharge">
+            AND biz_type &lt;&gt; 'RECHARGE'
+        </if>
+        <if test="startTime != null">
+            AND created_at &gt;= #{startTime}
+        </if>
+        <if test="endTime != null">
+            AND created_at &lt; #{endTime}
+        </if>
+    </select>
+
+    <!-- 按月汇总，Service 里再把没有流水的月份补成 0，前端画柱状时不会缺柱 -->
+    <select id="selectMonthly" resultType="java.util.Map">
+        SELECT DATE_FORMAT(created_at, '%Y-%m') AS ym,
+               COALESCE(SUM(CASE WHEN trade_type = '入账' THEN amount ELSE 0 END), 0) AS income,
+               COALESCE(SUM(CASE WHEN trade_type = '出账' THEN amount ELSE 0 END), 0) AS outcome
+        FROM `bill`
+        WHERE user_id = #{userId} AND created_at &gt;= #{startTime}
+        <if test="hideRecharge">
+            AND biz_type &lt;&gt; 'RECHARGE'
+        </if>
+        GROUP BY ym
+        ORDER BY ym
+    </select>
 
 </mapper>

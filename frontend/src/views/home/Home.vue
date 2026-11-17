@@ -39,15 +39,35 @@
               {{ cat }}
             </span>
           </div>
-          <span class="goods-count">{{ filtered.length }} 件 · 最新上架在前</span>
+          <span class="goods-count">
+            <template v-if="loading">正在加载货源…</template>
+            <template v-else>{{ products.length }} 件 · 最新上架在前</template>
+          </span>
         </div>
 
-        <div v-if="filtered.length" class="goods-grid">
+        <!-- 加载骨架 -->
+        <div v-if="loading" class="goods-grid">
+          <div v-for="n in 6" :key="n" class="goods-card skeleton">
+            <div class="goods-cover sk-cover"></div>
+            <div class="goods-body">
+              <div class="sk-line w70"></div>
+              <div class="sk-line w45"></div>
+              <div class="sk-line w55"></div>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="error" class="widget">
+          <p class="empty">{{ error }}</p>
+          <button class="retry-btn" @click="load">重新加载</button>
+        </div>
+
+        <div v-else-if="products.length" class="goods-grid">
           <article
-            v-for="p in filtered"
+            v-for="p in products"
             :key="p.id"
             class="goods-card"
-            @click="handleGoods(p)"
+            @click="openDetail(p)"
           >
             <div class="goods-cover" :style="coverStyle(p.category)">
               <img
@@ -62,11 +82,14 @@
             </div>
             <div class="goods-body">
               <div class="goods-name">{{ p.name }}</div>
-              <div class="goods-meta">{{ p.origin }} · {{ relTime(p.hoursAgo) }}</div>
+              <div class="goods-meta">
+                <span class="meta-farmer">{{ p.farmerName || '农户' }} · {{ relTime(p.hoursAgo) }}</span>
+                <span class="meta-view">浏览 {{ p.viewCount || 0 }}</span>
+              </div>
               <div class="goods-calc">{{ calcText(p.price, p.unit) }}</div>
               <div class="goods-foot">
                 <span class="goods-price mono">
-                  ¥{{ p.price.toFixed(2) }}<small>/{{ p.unit }}</small>
+                  ¥{{ Number(p.price).toFixed(2) }}<small>/{{ p.unit }}</small>
                 </span>
                 <span class="goods-stock">余 {{ p.stock }} {{ p.unit }}</span>
               </div>
@@ -75,17 +98,46 @@
         </div>
 
         <div v-else class="widget">
-          <p class="empty">该品类暂时没有在售商品</p>
+          <p class="empty">
+            {{
+              activeCat === '全部'
+                ? '还没有在售货源，农户发布并通过平台审核后会出现在这里'
+                : '该品类暂时没有在售商品'
+            }}
+          </p>
         </div>
       </div>
 
       <!-- 右：个人事务 -->
       <aside class="side-col">
         <div class="widget">
-          <div class="widget-title">我的钱包</div>
-          <div class="wallet-amount mono">--</div>
-          <div class="wallet-sub">接入钱包接口后显示可用余额</div>
-          <button class="wallet-btn" @click="handleTask('钱包')">查看收支流水</button>
+          <div class="widget-title">
+            我的钱包
+            <small @click="goWallet">收支流水 →</small>
+          </div>
+          <div class="wallet-amount mono">
+            {{ wallet.loading ? '--' : thousands(wallet.balance) }}
+          </div>
+          <div class="wallet-sub">
+            可用余额
+            <span v-if="!wallet.payPasswordSet" class="wallet-warn">· 尚未设置支付密码</span>
+          </div>
+          <div class="wallet-mini">
+            <div class="wm-cell">
+              <span class="wm-k">本月入账</span>
+              <b class="wm-v mono in">+{{ money(wallet.monthIn) }}</b>
+            </div>
+            <div class="wm-cell">
+              <span class="wm-k">本月出账</span>
+              <b class="wm-v mono out">-{{ money(wallet.monthOut) }}</b>
+            </div>
+            <div class="wm-cell">
+              <span class="wm-k">待结算</span>
+              <b class="wm-v mono">{{ money(wallet.pendingSettle) }}</b>
+            </div>
+          </div>
+          <p v-if="wallet.hideRecharge" class="wallet-tip">已按偏好排除充值金额</p>
+          <button class="wallet-btn" @click="goWallet">充值 / 提现</button>
         </div>
 
         <div class="widget">
@@ -105,14 +157,16 @@
         <div class="widget">
           <div class="widget-title">
             我的交易
-            <small @click="handleTask('订单')">全部订单 →</small>
+            <small @click="goAllOrders">全部订单 →</small>
           </div>
 
-          <div class="cart-row" @click="handleTask('购物车')">
+          <div class="cart-row" @click="goCart">
             <div class="cart-left">
               <span class="cart-ico">车</span>
               <span class="cart-name">购物车</span>
-              <span class="cart-note">{{ cartCount }} 件待结算</span>
+              <span class="cart-note">
+                {{ cartCount ? cartCount + ' 件待结算' : '还没有加入商品' }}
+              </span>
             </div>
             <span class="cart-sum mono">¥{{ cartAmount }}</span>
           </div>
@@ -122,7 +176,7 @@
               v-for="tab in ORDER_TABS"
               :key="tab.label"
               class="order-cell"
-              @click="handleTask(tab.label)"
+              @click="goOrders(tab)"
             >
               <div class="order-num mono" :class="{ zero: tab.count === 0 }">
                 {{ tab.count }}
@@ -144,11 +198,18 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted } from 'vue'
+import { computed, reactive, ref, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { getUser, roleName } from '../../utils/auth'
 import { toast } from '../../utils/toast'
 import { calcText } from '../../config/unit'
+import { listProducts } from '../../api/product'
+import { listCart } from '../../api/cart'
+import { getOrderCounts } from '../../api/order'
+import { getWallet } from '../../api/wallet'
+import { isHideRecharge } from '../../utils/walletPref'
 
+const router = useRouter()
 const user = ref(getUser())
 const activeCat = ref('全部')
 
@@ -164,31 +225,35 @@ const PUBLIC_ENTRIES = [
   { mark: '货', title: '货源大厅', desc: '按品类挑当季农产品', scroll: true },
   { mark: '需', title: '需求大厅', desc: '发布或响应采购需求' },
   { mark: '融', title: '融资服务', desc: '申请、审核与放款进度' },
-  { mark: '知', title: '农业知识', desc: '种植养殖技术文章' },
+  { mark: '知', title: '农业知识', desc: '种植养殖技术文章', path: '/knowledge' },
   { mark: '问', title: '在线问答', desc: '向专家提问、答疑解惑' }
 ]
 
-/* ---------------- 商品（占位数据，待 /api/product 接口完成后替换） ---------------- */
+/* ---------------- 货源大厅（真实接口 /api/product） ---------------- */
 const CATS = ['全部', '粮食', '蔬菜', '水果', '禽畜', '水产']
 
-const PRODUCTS = [
-  { id: 'P001', name: '赣南脐橙', category: '水果', price: 4.2, unit: '斤', stock: 800, origin: '江西赣州', farmer: '李建国', hoursAgo: 1 },
-  { id: 'P002', name: '本地小油菜', category: '蔬菜', price: 1.8, unit: '把', stock: 260, origin: '山东寿光', farmer: '李建国', hoursAgo: 3 },
-  { id: 'P003', name: '散养土鸡蛋', category: '禽畜', price: 12.5, unit: '斤', stock: 150, origin: '河北保定', farmer: '王技术', hoursAgo: 5 },
-  { id: 'P004', name: '五常稻花香大米', category: '粮食', price: 6.8, unit: '斤', stock: 1200, origin: '黑龙江五常', farmer: '李建国', hoursAgo: 9 },
-  { id: 'P005', name: '洪湖清水小龙虾', category: '水产', price: 28, unit: '斤', stock: 90, origin: '湖北洪湖', farmer: '陈明', hoursAgo: 14 },
-  { id: 'P006', name: '烟台红富士苹果', category: '水果', price: 3.6, unit: '斤', stock: 640, origin: '山东烟台', farmer: '李建国', hoursAgo: 22 },
-  { id: 'P007', name: '新鲜莲藕', category: '蔬菜', price: 3.2, unit: '斤', stock: 320, origin: '湖北荆州', farmer: '王技术', hoursAgo: 30 },
-  { id: 'P008', name: '土鸡整只（冰鲜）', category: '禽畜', price: 22, unit: '只', stock: 60, origin: '安徽六安', farmer: '李建国', hoursAgo: 40 },
-  { id: 'P009', name: '东北黏玉米', category: '粮食', price: 2.5, unit: '个', stock: 900, origin: '吉林松原', farmer: '李建国', hoursAgo: 55 },
-  { id: 'P010', name: '洞庭湖草鱼', category: '水产', price: 9.5, unit: '斤', stock: 180, origin: '湖南岳阳', farmer: '陈明', hoursAgo: 72 }
-]
+const products = ref([])
+const loading = ref(true)
+const error = ref('')
 
-const filtered = computed(() =>
-  PRODUCTS.filter((p) => activeCat.value === '全部' || p.category === activeCat.value).sort(
-    (a, b) => a.hoursAgo - b.hoursAgo
-  )
-)
+/** 切品类时向后端重新取，避免只筛当前这一页 */
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const data = await listProducts({
+      category: activeCat.value === '全部' ? '' : activeCat.value
+    })
+    products.value = Array.isArray(data) ? data : []
+  } catch (e) {
+    products.value = []
+    error.value = e.message || '货源加载失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(activeCat, load)
 
 const CAT_STYLE = {
   粮食: { bg: 'linear-gradient(135deg,#F4EBD7,#E3D3AC)', ink: '#8A6A2F', mark: '粮' },
@@ -214,15 +279,108 @@ function relTime(hours) {
   return Math.floor(hours / 24) + ' 天前上架'
 }
 
-/* ---------------- 交易占位数据 ---------------- */
-const cartCount = 3
-const cartAmount = '86.50'
-const ORDER_TABS = [
-  { label: '待付款', count: 1 },
-  { label: '待发货', count: 2 },
-  { label: '待收货', count: 0 },
-  { label: '已完成', count: 5 }
-]
+/* ---------------- 购物车（真实接口 /api/cart） ---------------- */
+const cartCount = ref(0)
+const cartAmount = ref('0.00')
+
+async function loadCart() {
+  try {
+    const data = await listCart()
+    cartCount.value = data.totalCount || 0
+    cartAmount.value = Number(data.totalAmount || 0).toFixed(2)
+  } catch (e) {
+    // 购物车加载失败不影响首页主体，保持 0 即可
+    cartCount.value = 0
+    cartAmount.value = '0.00'
+  }
+}
+
+function goCart() {
+  router.push('/cart')
+}
+
+/* ---------------- 我的钱包（真实接口 /api/wallet） ---------------- */
+const wallet = reactive({
+  loading: true,
+  balance: 0,
+  monthIn: 0,
+  monthOut: 0,
+  pendingSettle: 0,
+  payPasswordSet: true,
+  hideRecharge: false
+})
+
+async function loadWallet() {
+  try {
+    // 口径跟着钱包页的「查看充值」开关走，两处数字才对得上
+    const data = await getWallet(isHideRecharge())
+    Object.assign(wallet, {
+      balance: data.balance || 0,
+      monthIn: data.monthIn || 0,
+      monthOut: data.monthOut || 0,
+      pendingSettle: data.pendingSettle || 0,
+      payPasswordSet: !!data.payPasswordSet,
+      hideRecharge: !!data.hideRecharge
+    })
+  } catch (e) {
+    // 钱包加载失败不影响首页主体，金额保持 0
+  } finally {
+    wallet.loading = false
+  }
+}
+
+function goWallet() {
+  router.push('/wallet')
+}
+
+function money(v) {
+  return Number(v || 0).toFixed(2)
+}
+
+function thousands(v) {
+  return Number(v || 0).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })
+}
+
+/* ---------------- 我的交易：真实订单计数 ---------------- */
+const orderCounts = ref({ buy: {}, sell: {} })
+
+const ORDER_TABS = computed(() => {
+  const buy = orderCounts.value.buy || {}
+  const sell = orderCounts.value.sell || {}
+  const isFarmer = role.value === 'FARMER'
+  return [
+    { label: '待付款', count: buy.waitPay || 0, side: 'buy', status: 0 },
+    {
+      label: '待发货',
+      // 农户看「我卖出的」里待发货的单，其他人看自己买到的还在等卖家发货
+      count: isFarmer ? sell.waitShip || 0 : buy.waitShip || 0,
+      side: isFarmer ? 'sell' : 'buy',
+      status: 1
+    },
+    { label: '待收货', count: buy.waitReceive || 0, side: 'buy', status: 2 },
+    { label: '已完成', count: buy.finished || 0, side: 'buy', status: 3 }
+  ]
+})
+
+async function loadOrderCounts() {
+  try {
+    const data = await getOrderCounts()
+    orderCounts.value = data || { buy: {}, sell: {} }
+  } catch (e) {
+    // 订单接口失败不影响首页主体，数字保持 0
+  }
+}
+
+function goOrders(tab) {
+  router.push({ path: '/orders', query: { side: tab.side, status: tab.status } })
+}
+
+function goAllOrders() {
+  router.push('/orders')
+}
 
 /* ---------------- 各角色引导语与待办 ---------------- */
 const notices = [
@@ -258,6 +416,10 @@ const home = computed(() => ROLE_HOME[role.value] || ROLE_HOME.FARMER)
 
 /* ---------------- 交互 ---------------- */
 function handleEntry(entry) {
+  if (entry.path) {
+    router.push(entry.path)
+    return
+  }
   if (entry.scroll) {
     const el = document.getElementById('goods')
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -266,8 +428,8 @@ function handleEntry(entry) {
   toast('「' + entry.title + '」模块还在开发中', 'info')
 }
 
-function handleGoods(product) {
-  toast('「' + product.name + '」商品详情还在开发中', 'info')
+function openDetail(product) {
+  router.push('/product/' + product.id)
 }
 
 function handleTask(title) {
@@ -276,6 +438,10 @@ function handleTask(title) {
 
 onMounted(() => {
   user.value = getUser()
+  load()
+  loadCart()
+  loadOrderCounts()
+  loadWallet()
 })
 </script>
 
@@ -495,12 +661,24 @@ onMounted(() => {
 }
 
 .goods-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   margin-top: 3px;
   font-size: 11px;
   color: var(--ink3);
-  white-space: nowrap;
+}
+
+.meta-farmer {
+  min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.meta-view {
+  flex: none;
+  color: #A9A191;
 }
 
 .goods-foot {
@@ -537,6 +715,67 @@ onMounted(() => {
   color: var(--ink3);
 }
 
+/* 加载骨架：接口没回来前先占位，避免列表跳动 */
+.skeleton {
+  pointer-events: none;
+}
+
+.skeleton:hover {
+  transform: none;
+  border-color: var(--border);
+  box-shadow: none;
+}
+
+.sk-cover {
+  background: linear-gradient(90deg, #F1ECE1, #E7E0D0, #F1ECE1);
+  background-size: 200% 100%;
+  animation: sk 1.2s linear infinite;
+}
+
+.sk-line {
+  height: 9px;
+  margin-top: 9px;
+  background: #F1ECE1;
+  border-radius: 3px;
+}
+
+.sk-line.w70 {
+  width: 70%;
+}
+
+.sk-line.w45 {
+  width: 45%;
+}
+
+.sk-line.w55 {
+  width: 55%;
+}
+
+@keyframes sk {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.retry-btn {
+  display: block;
+  padding: 7px 18px;
+  margin: 0 auto 2px;
+  font-size: 12px;
+  color: var(--accent);
+  background: #FFF4EF;
+  border: 1px solid #F3D6C7;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.retry-btn:hover {
+  border-color: var(--accent);
+}
+
 /* 钱包 */
 .wallet-amount {
   margin: 4px 0 3px;
@@ -546,8 +785,55 @@ onMounted(() => {
 }
 
 .wallet-sub {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   font-size: 11px;
+  color: var(--ink3);
+}
+
+.wallet-warn {
+  color: var(--accent3);
+}
+
+.wallet-mini {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 9px 0 2px;
+  margin-bottom: 2px;
+  border-top: 1px dashed var(--border);
+}
+
+.wm-cell {
+  min-width: 0;
+}
+
+.wm-k {
+  display: block;
+  font-size: 10px;
+  color: var(--ink3);
+}
+
+.wm-v {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.in {
+  color: var(--accent);
+}
+
+.out {
+  color: var(--accent3);
+}
+
+.wallet-tip {
+  margin-bottom: 8px;
+  font-size: 10px;
   color: var(--ink3);
 }
 

@@ -41,4 +41,17 @@ public interface UserMapper {
      * 按身份统计人数，返回 [{role, cnt}, ...]
      */
     java.util.List<java.util.Map<String, Object>> countByRole();
+
+    /**
+     * 资料卡：只取个人主页要展示的字段，不查密码
+     */
+    User selectCard(@Param("id") String id);
+
+    /**
+     * 修改个人资料，只允许改昵称、简介、地区
+     */
+    int updateProfile(@Param("id") String id,
+                      @Param("name") String name,
+                      @Param("intro") String intro,
+                      @Param("location") String location);
 }
