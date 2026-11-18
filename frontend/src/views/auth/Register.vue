@@ -69,6 +69,7 @@
             <span>{{ r.desc }}</span>
           </div>
         </div>
+        <p class="role-note">平台共五种身份：农户、投资方、资金方、农业专家、管理员；管理员账号由平台开通，不开放自助注册</p>
 
         <p v-if="error" class="form-error">{{ error }}</p>
 
@@ -283,7 +284,14 @@ async function handleRegister() {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 8px;
-  margin-bottom: 16px;
+  margin-bottom: 8px;
+}
+
+.role-note {
+  margin: 0 0 16px;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--ink3);
 }
 
 .role-item {

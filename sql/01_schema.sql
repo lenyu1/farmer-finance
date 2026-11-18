@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS `user` (
   `name`       VARCHAR(15)  DEFAULT NULL COMMENT '用户昵称，默认取手机号后四位',
   `intro`      VARCHAR(120) DEFAULT NULL COMMENT '一句话简介，个人主页展示',
   `location`   VARCHAR(50)  DEFAULT NULL COMMENT '所在地区，个人主页展示',
-  `role`       VARCHAR(10)  NOT NULL DEFAULT 'FARMER' COMMENT 'FARMER农户/INVESTOR投资方/PARTNER合作方/ADMIN管理员',
+  `role`       ENUM('FARMER','INVESTOR','FUNDER','EXPERT','ADMIN')
+                            NOT NULL DEFAULT 'FARMER'
+                            COMMENT '身份：FARMER农户/INVESTOR投资方/FUNDER资金方/EXPERT农业专家/ADMIN管理员',
   `status`     TINYINT      NOT NULL DEFAULT 1 COMMENT '1正常/0禁用',
   `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '注册时间',
   `updated_at` DATETIME     DEFAULT NULL COMMENT '更新时间',

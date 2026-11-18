@@ -1,5 +1,6 @@
 package com.example.farmerfinance.module.user.service;
 
+import com.example.farmerfinance.common.constant.UserRole;
 import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.common.util.IdUtil;
 import com.example.farmerfinance.module.user.entity.User;
@@ -15,16 +16,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 用户业务
  */
 @Service
 public class UserService {
-
-    /** 允许自助注册的身份，ADMIN 不在其中 */
-    private static final Set<String> ALLOWED_ROLES = Set.of("FARMER", "INVESTOR", "FUNDER", "EXPERT");
 
     private final UserMapper userMapper;
     private final ProfileMapper profileMapper;
@@ -70,7 +67,8 @@ public class UserService {
     }
 
     /**
-     * 注册：只允许农户、投资方、资金方、农业专家四种身份，管理员由平台内部创建
+     * 注册：五种身份里只开放农户、投资方、资金方、农业专家四种，
+     * 管理员（ADMIN）由平台内部创建，不能自助注册
      * 成功返回与登录一致的用户信息，前端可直接进入首页
      */
     public Map<String, Object> register(String phone, String password, String name, String role) {
@@ -83,7 +81,7 @@ public class UserService {
         }
 
         String regRole = role == null ? "" : role.trim();
-        if (!ALLOWED_ROLES.contains(regRole)) {
+        if (!UserRole.canRegister(regRole)) {
             throw new BusinessException("请选择注册身份");
         }
 

@@ -1,5 +1,6 @@
 package com.example.farmerfinance.module.admin.service;
 
+import com.example.farmerfinance.common.constant.UserRole;
 import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.module.product.entity.Product;
 import com.example.farmerfinance.module.product.mapper.ProductImageMapper;
@@ -14,7 +15,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 管理后台业务：商品审核、用户管理
@@ -27,9 +27,6 @@ public class AdminService {
 
     /** 后台列表一次返回的上限，课程项目数据量小，暂不分页 */
     private static final int LIST_LIMIT = 200;
-
-    /** 系统里的五种身份 */
-    private static final Set<String> ROLES = Set.of("FARMER", "INVESTOR", "FUNDER", "EXPERT", "ADMIN");
 
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -200,7 +197,7 @@ public class AdminService {
         requireAdmin(userId);
 
         String roleFilter = trim(role);
-        if (!roleFilter.isEmpty() && !ROLES.contains(roleFilter)) {
+        if (!roleFilter.isEmpty() && !UserRole.isValid(roleFilter)) {
             throw new BusinessException("身份参数不正确");
         }
 
