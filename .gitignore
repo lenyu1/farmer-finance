@@ -6,7 +6,9 @@ build/
 !**/src/test/**/build/
 
 ### 上传的图片不进版本库（体积大且可重建）###
-upload/
+### 只忽略仓库根目录的 upload/（运行时上传的图片）；
+### 前面不加 / 会连 src/.../module/upload/ 这个 Java 包一起忽略掉。
+/upload/
 
 ### 前端依赖与构建产物（体积大、可重新安装/构建）###
 node_modules/
