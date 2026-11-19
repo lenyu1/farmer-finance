@@ -3,11 +3,16 @@
 -- 依据：《数据库设计报告（优化版）》第 5 章（15 张表）
 -- 环境：MySQL 8.0   库名：rxt_db
 -- 说明：仅建表结构，不含任何业务数据；不执行 DROP，可重复执行
+--       本文件已是最终形态，已包含 02~07、09、10 各次变更的结果
+--       （unit / view_count / product_id / receiver_* / shipped_at /
+--         related_id / intro / location / audit_remark / audited_at /
+--         role 枚举 / 各字段注释），全新初始化只需执行本文件 + 08 种子数据；
+--       02~10 保留给已存在的旧库做增量升级，新库再执行会报 1060 重复列，可忽略。
 -- =====================================================================
 
 CREATE DATABASE IF NOT EXISTS rxt_db
   DEFAULT CHARACTER SET utf8mb4
-  DEFAULT COLLATE utf8mb4_general_ci;
+  DEFAULT COLLATE utf8mb4_0900_ai_ci;
 
 USE rxt_db;
 
@@ -29,7 +34,7 @@ CREATE TABLE IF NOT EXISTS `user` (
   `updated_at` DATETIME     DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_phone` (`phone`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户表';
 
 -- ---------------------------------------------------------------------
 -- 5.2 商品表
@@ -41,10 +46,12 @@ CREATE TABLE IF NOT EXISTS `product` (
   `category`       VARCHAR(20)   NOT NULL COMMENT '品类：粮食/蔬菜/水果/禽畜/水产等',
   `price`          DECIMAL(10,2) NOT NULL COMMENT '销售单价，元/单位（单位见 unit 字段）',
   `unit`           VARCHAR(10)   NOT NULL DEFAULT '斤' COMMENT '计价与库存单位：斤/公斤/个/只/尾/棵/把/捆/袋/盒/箱/筐',
-  `stock`          INT           NOT NULL DEFAULT 0 COMMENT '库存数量，单位同 unit',
-  `view_count`     INT           NOT NULL DEFAULT 0 COMMENT '累计浏览量，进入商品详情页加一',
+  `stock`          INT           NOT NULL DEFAULT 0 COMMENT '库存数量',
+  `view_count`     INT           NOT NULL DEFAULT 0 COMMENT '累计浏览量，进详情页加一',
   `product_detail` VARCHAR(500)  DEFAULT NULL COMMENT '商品描述',
   `audit_status`   TINYINT       NOT NULL DEFAULT 0 COMMENT '0待审核/1审核通过/2审核驳回',
+  `audit_remark`   VARCHAR(100)  DEFAULT NULL COMMENT '审核意见，驳回时填写原因',
+  `audited_at`     DATETIME      DEFAULT NULL COMMENT '审核时间',
   `status`         TINYINT       NOT NULL DEFAULT 1 COMMENT '1在售/0已下架',
   `listed_at`      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '上架时间',
   `updated_at`     DATETIME      DEFAULT NULL COMMENT '更新时间',
@@ -52,7 +59,7 @@ CREATE TABLE IF NOT EXISTS `product` (
   KEY `idx_product_user_id` (`user_id`),
   KEY `idx_product_category_status_listed_at` (`category`, `status`, `listed_at`),
   CONSTRAINT `fk_product_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商品表';
 
 -- ---------------------------------------------------------------------
 -- 5.3 购物车表
@@ -61,7 +68,7 @@ CREATE TABLE IF NOT EXISTS `cart` (
   `id`         VARCHAR(20)   NOT NULL COMMENT '购物车ID',
   `user_id`    VARCHAR(20)   NOT NULL COMMENT '用户ID，标识采购方',
   `product_id` VARCHAR(20)   NOT NULL COMMENT '商品ID',
-  `count`      INT           NOT NULL DEFAULT 1 COMMENT '采购数量，单位同 unit',
+  `count`      INT           NOT NULL DEFAULT 1 COMMENT '采购数量',
   `unit`       VARCHAR(10)   NOT NULL DEFAULT '斤' COMMENT '加入购物车时的单位快照',
   `unit_price` DECIMAL(10,2) NOT NULL COMMENT '加入时单价',
   `added_at`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '添加时间',
@@ -70,7 +77,7 @@ CREATE TABLE IF NOT EXISTS `cart` (
   KEY `idx_cart_product_id` (`product_id`),
   CONSTRAINT `fk_cart_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT `fk_cart_product` FOREIGN KEY (`product_id`) REFERENCES `product` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购物车表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='购物车表';
 
 -- ---------------------------------------------------------------------
 -- 5.4 订单表（order 为 MySQL 保留字，必须加反引号）
@@ -81,7 +88,7 @@ CREATE TABLE IF NOT EXISTS `order` (
   `buyer_id`     VARCHAR(20)   NOT NULL COMMENT '买家ID，采购方',
   `product_id`   VARCHAR(20)   NOT NULL COMMENT '商品ID，一个订单只含一件商品',
   `product_name` VARCHAR(50)   NOT NULL COMMENT '下单时商品名称快照',
-  `count`        INT           NOT NULL COMMENT '商品数量，单位同 unit',
+  `count`        INT           NOT NULL COMMENT '商品数量',
   `unit`         VARCHAR(10)   NOT NULL DEFAULT '斤' COMMENT '下单时的单位快照',
   `unit_price`   DECIMAL(10,2) NOT NULL COMMENT '成交单价快照',
   `total_amount` DECIMAL(10,2) NOT NULL COMMENT '订单总金额',
@@ -104,7 +111,7 @@ CREATE TABLE IF NOT EXISTS `order` (
   CONSTRAINT `fk_order_seller_user` FOREIGN KEY (`seller_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_order_buyer_user` FOREIGN KEY (`buyer_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_order_product` FOREIGN KEY (`product_id`) REFERENCES `product` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单表';
 
 -- ---------------------------------------------------------------------
 -- 5.5 农业知识表
@@ -123,7 +130,7 @@ CREATE TABLE IF NOT EXISTS `agc_knowledge` (
   KEY `idx_agc_knowledge_user_id` (`user_id`),
   KEY `idx_agc_knowledge_status_created_at` (`status`, `created_at`),
   CONSTRAINT `fk_agc_knowledge_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='农业知识表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='农业知识表';
 
 -- ---------------------------------------------------------------------
 -- 5.6 钱包表
@@ -139,7 +146,7 @@ CREATE TABLE IF NOT EXISTS `wallet` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_wallet_user_id` (`user_id`),
   CONSTRAINT `fk_wallet_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='钱包表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='钱包表';
 
 -- ---------------------------------------------------------------------
 -- 5.7 账号流水表
@@ -150,7 +157,7 @@ CREATE TABLE IF NOT EXISTS `bill` (
   `trade_type`    ENUM('入账','出账') NOT NULL COMMENT '交易类型',
   `amount`        DECIMAL(12,2) NOT NULL COMMENT '交易金额，恒为正数',
   `balance_after` DECIMAL(12,2) NOT NULL COMMENT '交易后余额',
-  `biz_type`      VARCHAR(20)   NOT NULL COMMENT 'ORDER订单/LOAN放款/REPAY还款/RECHARGE充值/WITHDRAW提现',
+  `biz_type`      VARCHAR(20)   NOT NULL COMMENT 'ORDER订单/REFUND退款/LOAN放款/REPAY还款/RECHARGE充值/WITHDRAW提现',
   `related_id`    VARCHAR(20)   DEFAULT NULL COMMENT '关联业务ID，如订单ID',
   `remark`        VARCHAR(100)  DEFAULT NULL COMMENT '备注信息',
   `created_at`    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '交易时间',
@@ -159,7 +166,7 @@ CREATE TABLE IF NOT EXISTS `bill` (
   KEY `idx_bill_related_id` (`related_id`),
   KEY `idx_bill_user_biz` (`user_id`, `biz_type`, `created_at`),
   CONSTRAINT `fk_bill_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='账号流水表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='账号流水表';
 
 -- ---------------------------------------------------------------------
 -- 5.8 消息表
@@ -181,7 +188,7 @@ CREATE TABLE IF NOT EXISTS `message` (
   CONSTRAINT `fk_message_sender_user` FOREIGN KEY (`sender_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT `fk_message_receiver_user` FOREIGN KEY (`receiver_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT `fk_message_product` FOREIGN KEY (`product_id`) REFERENCES `product` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='消息表';
 
 -- ---------------------------------------------------------------------
 -- 5.9 需求表
@@ -201,7 +208,7 @@ CREATE TABLE IF NOT EXISTS `demand` (
   KEY `idx_demand_user_id` (`user_id`),
   KEY `idx_demand_category_status` (`category`, `status`),
   CONSTRAINT `fk_demand_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='需求表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='需求表';
 
 -- ---------------------------------------------------------------------
 -- 5.10 预约表
@@ -222,7 +229,7 @@ CREATE TABLE IF NOT EXISTS `appoint` (
   KEY `idx_appoint_user_id` (`user_id`),
   CONSTRAINT `fk_appoint_expert_user` FOREIGN KEY (`expert_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_appoint_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='预约表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='预约表';
 
 -- ---------------------------------------------------------------------
 -- 5.11 融资申请表
@@ -248,7 +255,7 @@ CREATE TABLE IF NOT EXISTS `finance_apply` (
   KEY `idx_finance_apply_lender_id` (`lender_id`),
   CONSTRAINT `fk_finance_apply_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_finance_apply_lender` FOREIGN KEY (`lender_id`) REFERENCES `user` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='融资申请表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='融资申请表';
 
 -- ---------------------------------------------------------------------
 -- 5.12 融资记录表
@@ -269,7 +276,7 @@ CREATE TABLE IF NOT EXISTS `finance_record` (
   KEY `idx_finance_record_investor_id` (`investor_id`),
   CONSTRAINT `fk_finance_record_apply` FOREIGN KEY (`apply_id`) REFERENCES `finance_apply` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT `fk_finance_record_user` FOREIGN KEY (`investor_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='融资记录表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='融资记录表';
 
 -- ---------------------------------------------------------------------
 -- 5.13 评论表（多态关联，不建物理外键）
@@ -288,7 +295,7 @@ CREATE TABLE IF NOT EXISTS `comment` (
   KEY `idx_comment_target` (`target_type`, `target_id`),
   KEY `idx_comment_user_id` (`user_id`),
   CONSTRAINT `fk_comment_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='评论表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='评论表';
 
 -- ---------------------------------------------------------------------
 -- 5.14 商品图片表
@@ -302,7 +309,7 @@ CREATE TABLE IF NOT EXISTS `product_image` (
   PRIMARY KEY (`id`),
   KEY `idx_product_image_product_id` (`product_id`, `sort_order`),
   CONSTRAINT `fk_product_image_product` FOREIGN KEY (`product_id`) REFERENCES `product` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品图片表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商品图片表';
 
 -- ---------------------------------------------------------------------
 -- 5.15 融资材料表
@@ -316,4 +323,4 @@ CREATE TABLE IF NOT EXISTS `finance_material` (
   PRIMARY KEY (`id`),
   KEY `idx_finance_material_apply_id` (`apply_id`),
   CONSTRAINT `fk_finance_material_apply` FOREIGN KEY (`apply_id`) REFERENCES `finance_apply` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='融资材料表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='融资材料表';

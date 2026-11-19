@@ -3,6 +3,8 @@
 -- 在 rxt_db 上执行一次即可
 -- ---------------------------------------------------------------------
 
+USE rxt_db;
+
 ALTER TABLE `message`
   ADD COLUMN `product_id` VARCHAR(20) DEFAULT NULL COMMENT '关联商品ID，咨询上下文，可为空' AFTER `receiver_id`,
   ADD KEY `idx_message_product_id` (`product_id`),

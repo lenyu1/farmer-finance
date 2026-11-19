@@ -4,6 +4,8 @@
 -- 2. shipped_at：发货时间，订单详情的时间线要用
 -- 3. 买卖双方按「状态 + 时间」查列表的联合索引
 -- ---------------------------------------------------------------------
+USE rxt_db;
+
 ALTER TABLE `order`
   ADD COLUMN `receiver_name`  VARCHAR(20) NOT NULL DEFAULT '' COMMENT '收货人' AFTER `address`,
   ADD COLUMN `receiver_phone` VARCHAR(20) NOT NULL DEFAULT '' COMMENT '收货电话' AFTER `receiver_name`,
