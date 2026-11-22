@@ -3,11 +3,11 @@
 -- 依据：《数据库设计报告（优化版）》第 5 章（15 张表）
 -- 环境：MySQL 8.0   库名：rxt_db
 -- 说明：仅建表结构，不含任何业务数据；不执行 DROP，可重复执行
---       本文件已是最终形态，已包含 02~07、09、10 各次变更的结果
+--       本文件已是最终形态，已包含 02~07、09~11 各次变更的结果
 --       （unit / view_count / product_id / receiver_* / shipped_at /
 --         related_id / intro / location / audit_remark / audited_at /
 --         role 枚举 / 各字段注释），全新初始化只需执行本文件 + 08 种子数据；
---       02~10 保留给已存在的旧库做增量升级，新库再执行会报 1060 重复列，可忽略。
+--       02~11 保留给已存在的旧库做增量升级，新库再执行会报 1060 重复列，可忽略。
 -- =====================================================================
 
 CREATE DATABASE IF NOT EXISTS rxt_db
@@ -200,13 +200,18 @@ CREATE TABLE IF NOT EXISTS `demand` (
   `content`      VARCHAR(500)  NOT NULL COMMENT '需求内容',
   `category`     VARCHAR(20)   DEFAULT NULL COMMENT '需求品类，与 product.category 一致',
   `quantity`     DECIMAL(10,2) NOT NULL COMMENT '需求数量',
+  `unit`         VARCHAR(10)   DEFAULT NULL COMMENT '需求数量单位：斤/公斤/个/只/尾/棵/把/捆/袋/盒/箱/筐',
   `expect_price` DECIMAL(10,2) DEFAULT NULL COMMENT '期望单价',
   `deadline`     DATE          DEFAULT NULL COMMENT '期望交付日期',
   `status`       TINYINT       NOT NULL DEFAULT 0 COMMENT '0待响应/1已匹配/2已关闭',
+  `audit_status` TINYINT       NOT NULL DEFAULT 0 COMMENT '0待审核/1审核通过/2审核驳回',
+  `audit_remark` VARCHAR(200)  DEFAULT NULL COMMENT '审核意见，驳回时填写原因',
+  `audited_at`   DATETIME      DEFAULT NULL COMMENT '审核时间',
   `created_at`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发出时间',
   PRIMARY KEY (`id`),
   KEY `idx_demand_user_id` (`user_id`),
   KEY `idx_demand_category_status` (`category`, `status`),
+  KEY `idx_demand_audit_status` (`audit_status`),
   CONSTRAINT `fk_demand_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='需求表';
 

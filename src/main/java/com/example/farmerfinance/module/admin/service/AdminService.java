@@ -2,6 +2,8 @@ package com.example.farmerfinance.module.admin.service;
 
 import com.example.farmerfinance.common.constant.UserRole;
 import com.example.farmerfinance.common.exception.BusinessException;
+import com.example.farmerfinance.module.demand.entity.Demand;
+import com.example.farmerfinance.module.demand.mapper.DemandMapper;
 import com.example.farmerfinance.module.product.entity.Product;
 import com.example.farmerfinance.module.product.mapper.ProductImageMapper;
 import com.example.farmerfinance.module.product.mapper.ProductMapper;
@@ -33,13 +35,16 @@ public class AdminService {
     private final ProductMapper productMapper;
     private final ProductImageMapper productImageMapper;
     private final UserMapper userMapper;
+    private final DemandMapper demandMapper;
 
     public AdminService(ProductMapper productMapper,
                         ProductImageMapper productImageMapper,
-                        UserMapper userMapper) {
+                        UserMapper userMapper,
+                        DemandMapper demandMapper) {
         this.productMapper = productMapper;
         this.productImageMapper = productImageMapper;
         this.userMapper = userMapper;
+        this.demandMapper = demandMapper;
     }
 
     /**
@@ -52,6 +57,9 @@ public class AdminService {
         data.put("pendingProduct", productMapper.countByAudit(0));
         data.put("passedProduct", productMapper.countByAudit(1));
         data.put("rejectedProduct", productMapper.countByAudit(2));
+        data.put("pendingDemand", demandMapper.countByAudit(0));
+        data.put("passedDemand", demandMapper.countByAudit(1));
+        data.put("rejectedDemand", demandMapper.countByAudit(2));
         data.put("roleCounts", roleCounts());
 
         int totalUser = 0;
@@ -259,6 +267,87 @@ public class AdminService {
     }
 
     /* ---------------- 内部方法 ---------------- */
+
+    /**
+     * 需求审核列表
+     */
+    public List<Map<String, Object>> listDemands(String userId, String auditStatus, String keyword) {
+        requireAdmin(userId);
+
+        Integer status = parseAuditStatus(auditStatus);
+        List<Demand> list = demandMapper.selectForAdmin(status, trim(keyword), LIST_LIMIT);
+
+        List<Map<String, Object>> result = new ArrayList<>(list.size());
+        for (Demand d : list) {
+            result.add(toDemandItem(d));
+        }
+        return result;
+    }
+
+    /**
+     * 审核需求：auditStatus 1 通过，2 驳回（必须写理由）
+     */
+    public Map<String, Object> auditDemand(String userId, String demandId, Map<String, Object> body) {
+        requireAdmin(userId);
+
+        Demand d = demandMapper.selectById(requireId(demandId, "需求"));
+        if (d == null) {
+            throw new BusinessException("需求不存在或已删除");
+        }
+
+        String raw = body == null ? "" : trim(String.valueOf(body.get("auditStatus")));
+        int auditStatus;
+        try {
+            auditStatus = Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            throw new BusinessException("请选择审核结果");
+        }
+        if (auditStatus != 1 && auditStatus != 2) {
+            throw new BusinessException("审核结果只能是通过或驳回");
+        }
+
+        String remark = body == null ? "" : trim(String.valueOf(body.get("remark")));
+        if ("null".equals(remark)) {
+            remark = "";
+        }
+        if (auditStatus == 2) {
+            if (remark.isEmpty()) {
+                throw new BusinessException("驳回时请填写原因");
+            }
+            if (remark.length() > 200) {
+                throw new BusinessException("驳回原因不超过 200 字");
+            }
+        } else {
+            remark = "";
+        }
+
+        demandMapper.updateAudit(d.getId(), auditStatus, remark.isEmpty() ? null : remark, LocalDateTime.now());
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", d.getId());
+        data.put("title", d.getTitle());
+        data.put("auditStatus", auditStatus);
+        data.put("statusText", auditStatus == 1 ? "已通过" : "已驳回");
+        return data;
+    }
+
+    private Map<String, Object> toDemandItem(Demand d) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", d.getId());
+        item.put("title", d.getTitle());
+        item.put("category", d.getCategory());
+        item.put("quantity", d.getQuantity());
+        item.put("unit", d.getUnit());
+        item.put("expectPrice", d.getExpectPrice());
+        item.put("deadline", d.getDeadline() == null ? "" : d.getDeadline().toString());
+        item.put("content", d.getContent() == null ? "" : d.getContent());
+        item.put("publisherName", d.getPublisherName() == null ? "平台用户" : d.getPublisherName());
+        item.put("publisherPhone", d.getPublisherPhone() == null ? "" : d.getPublisherPhone());
+        item.put("auditStatus", d.getAuditStatus());
+        item.put("auditRemark", d.getAuditRemark());
+        item.put("createdAt", d.getCreatedAt() == null ? "" : d.getCreatedAt().format(DT));
+        return item;
+    }
 
     private Map<String, Object> toProductItem(Product p) {
         Map<String, Object> item = new LinkedHashMap<>();

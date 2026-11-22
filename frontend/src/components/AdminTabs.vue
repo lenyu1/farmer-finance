@@ -16,6 +16,14 @@
       </button>
       <button
         class="tab"
+        :class="{ active: active === 'demand' }"
+        @click="go('/admin/demands')"
+      >
+        需求审核
+        <span v-if="pendingDemand > 0" class="tab-badge">{{ pendingDemand }}</span>
+      </button>
+      <button
+        class="tab"
         :class="{ active: active === 'user' }"
         @click="go('/admin/users')"
       >
@@ -30,7 +38,8 @@ import { useRouter } from 'vue-router'
 
 defineProps({
   active: { type: String, default: 'product' },
-  pending: { type: Number, default: 0 }
+  pending: { type: Number, default: 0 },
+  pendingDemand: { type: Number, default: 0 }
 })
 
 const router = useRouter()

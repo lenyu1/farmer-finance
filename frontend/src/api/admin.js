@@ -34,3 +34,13 @@ export function listUsers(params) {
 export function setUserStatus(id, status) {
   return http.put('/api/admin/users/' + id + '/status', { status })
 }
+
+/** 需求审核列表，params: { auditStatus, keyword } */
+export function listDemands(params) {
+  return http.get('/api/admin/demands', params)
+}
+
+/** 审核需求，body: { auditStatus: 1通过 / 2驳回, remark } */
+export function auditDemand(id, body) {
+  return http.put('/api/admin/demands/' + id + '/audit', body)
+}

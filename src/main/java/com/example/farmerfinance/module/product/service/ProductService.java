@@ -3,6 +3,7 @@ package com.example.farmerfinance.module.product.service;
 import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.common.util.FileUtil;
 import com.example.farmerfinance.common.util.IdUtil;
+import com.example.farmerfinance.module.order.mapper.OrderMapper;
 import com.example.farmerfinance.module.product.entity.Product;
 import com.example.farmerfinance.module.product.entity.ProductImage;
 import com.example.farmerfinance.module.product.mapper.ProductImageMapper;
@@ -56,16 +57,19 @@ public class ProductService {
     private final ProductMapper productMapper;
     private final ProductImageMapper productImageMapper;
     private final UserMapper userMapper;
+    private final OrderMapper orderMapper;
 
     @Value("${app.upload-path}")
     private String uploadRoot;
 
     public ProductService(ProductMapper productMapper,
                           ProductImageMapper productImageMapper,
-                          UserMapper userMapper) {
+                          UserMapper userMapper,
+                          OrderMapper orderMapper) {
         this.productMapper = productMapper;
         this.productImageMapper = productImageMapper;
         this.userMapper = userMapper;
+        this.orderMapper = orderMapper;
     }
 
     /**
@@ -287,6 +291,14 @@ public class ProductService {
         }
         if (!farmer.getId().equals(product.getUserId())) {
             throw new BusinessException("只能删除自己发布的商品");
+        }
+
+        // order.fk_order_product 是 ON DELETE RESTRICT：只要被下过单，
+        // 数据库就会拒绝物理删除。这里提前拦住，给业务提示而不是抛外键异常。
+        int orderCount = orderMapper.countByProductId(product.getId());
+        if (orderCount > 0) {
+            throw new BusinessException("该商品已有 " + orderCount + " 笔订单，不能删除；"
+                    + "订单记录需要保留商品信息，如需停售请联系管理员下架");
         }
 
         // 先取出图片路径，删商品后 product_image 记录就查不到了

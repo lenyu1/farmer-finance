@@ -6,7 +6,7 @@ const ALL = ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN']
 export const MENUS = [
   { key: 'home', title: '首页', path: '/', roles: ALL, ready: true },
   { key: 'product', title: '货源', path: '/products', roles: ALL, ready: false },
-  { key: 'demand', title: '需求', path: '/demands', roles: ALL, ready: false },
+  { key: 'demand', title: '需求', path: '/demands', roles: ALL, ready: true },
   {
     key: 'finance',
     title: '融资',

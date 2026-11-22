@@ -1,6 +1,6 @@
 <template>
   <div class="admin-page">
-    <AdminTabs active="product" :pending="stats.pendingProduct" />
+    <AdminTabs active="product" :pending="stats.pendingProduct" :pending-demand="stats.pendingDemand" />
 
     <!-- 三个数字，点击即筛选 -->
     <div class="stat-row">

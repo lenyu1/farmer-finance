@@ -75,6 +75,14 @@ public interface OrderMapper {
     BigDecimal sumPendingSettle(@Param("sellerId") String sellerId);
 
     /**
+     * 统计某个商品被多少订单引用
+     *
+     * order.fk_order_product 是 ON DELETE RESTRICT，商品一旦被下单就不能物理删除，
+     * 删商品前先用这个方法探一下，好给出业务提示而不是抛外键异常。
+     */
+    int countByProductId(@Param("productId") String productId);
+
+    /**
      * 改状态，带上原状态条件，防止并发下重复推进
      */
     int updateStatus(@Param("id") String id,

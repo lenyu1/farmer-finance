@@ -110,6 +110,14 @@
         WHERE seller_id = #{sellerId} AND order_status IN (1, 2)
     </select>
 
+    <!-- 删除商品前的引用检查：order.fk_order_product 是 ON DELETE RESTRICT，
+         只要有订单引用该商品，DELETE 就会抛外键冲突 -->
+    <select id="countByProductId" resultType="int">
+        SELECT COUNT(*)
+        FROM `order`
+        WHERE product_id = #{productId}
+    </select>
+
     <update id="updateStatus">
         UPDATE `order`
         <set>

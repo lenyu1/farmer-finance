@@ -55,6 +55,24 @@ const routes = [
         meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '购物车' }
       },
       {
+        path: 'demands',
+        name: 'demands',
+        component: () => import('../views/demand/DemandList.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '需求大厅' }
+      },
+      {
+        path: 'demands/new',
+        name: 'demandPublish',
+        component: () => import('../views/demand/DemandPublish.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '发布需求' }
+      },
+      {
+        path: 'demand/:id',
+        name: 'demandDetail',
+        component: () => import('../views/demand/DemandDetail.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '需求详情' }
+      },
+      {
         path: 'orders',
         name: 'orders',
         component: () => import('../views/order/Orders.vue'),
@@ -132,6 +150,12 @@ const routes = [
         name: 'adminProduct',
         component: () => import('../views/admin/AdminProduct.vue'),
         meta: { roles: ['ADMIN'], allowText: '管理员', title: '商品审核' }
+      },
+      {
+        path: 'admin/demands',
+        name: 'adminDemand',
+        component: () => import('../views/admin/AdminDemand.vue'),
+        meta: { roles: ['ADMIN'], allowText: '管理员', title: '需求审核' }
       },
       {
         path: 'admin/users',

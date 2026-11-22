@@ -111,4 +111,28 @@ public class AdminController {
         String message = Integer.valueOf(1).equals(data.get("status")) ? "账号已启用" : "账号已禁用";
         return Result.ok(message, data);
     }
+
+    /**
+     * 需求审核列表，auditStatus 为空查全部
+     */
+    @GetMapping("/demands")
+    public Result<List<Map<String, Object>>> demands(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestParam(value = "auditStatus", required = false) String auditStatus,
+            @RequestParam(value = "keyword", required = false) String keyword) {
+        return Result.ok(adminService.listDemands(userId, auditStatus, keyword));
+    }
+
+    /**
+     * 审核需求：{ auditStatus: 1通过 / 2驳回, remark: 驳回原因 }
+     */
+    @PutMapping("/demands/{id}/audit")
+    public Result<Map<String, Object>> auditDemand(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @PathVariable("id") String id,
+            @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> data = adminService.auditDemand(userId, id, body);
+        String message = Integer.valueOf(1).equals(data.get("auditStatus")) ? "审核通过，需求已发布到需求大厅" : "已驳回";
+        return Result.ok(message, data);
+    }
 }
