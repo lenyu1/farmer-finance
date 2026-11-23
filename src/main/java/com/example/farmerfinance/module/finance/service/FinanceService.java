@@ -12,6 +12,7 @@ import com.example.farmerfinance.module.finance.mapper.FinanceApplyMapper;
 import com.example.farmerfinance.module.finance.mapper.FinanceRecordMapper;
 import com.example.farmerfinance.module.user.entity.User;
 import com.example.farmerfinance.module.user.mapper.UserMapper;
+import com.example.farmerfinance.module.wallet.service.WalletService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,17 +48,20 @@ public class FinanceService {
     private final BankMapper bankMapper;
     private final BankAgencyMapper agencyMapper;
     private final UserMapper userMapper;
+    private final WalletService walletService;
 
     public FinanceService(FinanceApplyMapper applyMapper,
                           FinanceRecordMapper recordMapper,
                           BankMapper bankMapper,
                           BankAgencyMapper agencyMapper,
-                          UserMapper userMapper) {
+                          UserMapper userMapper,
+                          WalletService walletService) {
         this.applyMapper = applyMapper;
         this.recordMapper = recordMapper;
         this.bankMapper = bankMapper;
         this.agencyMapper = agencyMapper;
         this.userMapper = userMapper;
+        this.walletService = walletService;
     }
 
     /* ---------------- 银行与代理 ---------------- */
@@ -342,6 +346,10 @@ public class FinanceService {
         record.setRemark("融资放款");
         recordMapper.insert(record);
 
+        // 联动钱包：资金方扣款、农户入账，各写一条 LOAN 流水
+        walletService.deductForLoan(me.getId(), amount, a.getApplyNo(), "融资放款");
+        walletService.creditLoan(a.getUserId(), amount, a.getApplyNo(), "融资到账");
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", a.getId());
         data.put("auditStatus", 3);
@@ -453,6 +461,8 @@ public class FinanceService {
         item.put("bankName", a.getBankName() == null ? "" : a.getBankName());
         item.put("auditStatus", a.getAuditStatus());
         item.put("auditStatusText", auditStatusText(a.getAuditStatus()));
+        item.put("purpose", a.getPurpose() == null ? "" : a.getPurpose());
+        item.put("auditOpinion", a.getAuditOpinion() == null ? "" : a.getAuditOpinion());
         item.put("publisherName", a.getPublisherName() == null ? "平台用户" : a.getPublisherName());
         item.put("createdAt", a.getCreatedAt() == null ? "" : a.getCreatedAt().format(DT));
         return item;

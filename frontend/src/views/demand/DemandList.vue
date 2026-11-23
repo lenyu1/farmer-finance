@@ -69,6 +69,11 @@
             class="act act-ghost"
             @click="onClose(d)"
           >关闭</button>
+          <button
+            v-if="d.status === 2"
+            class="act act-ghost"
+            @click="onReopen(d)"
+          >重新打开</button>
           <button class="act act-danger" @click="onRemove(d)">删除</button>
         </div>
       </article>
@@ -82,7 +87,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from '../../utils/toast'
-import { listDemands, listMyDemands, closeDemand, removeDemand } from '../../api/demand'
+import { listDemands, listMyDemands, closeDemand, reopenDemand, removeDemand } from '../../api/demand'
 
 const router = useRouter()
 const cats = ['全部', '粮食', '蔬菜', '水果', '禽畜', '水产']
@@ -135,6 +140,16 @@ async function onClose(d) {
     load()
   } catch (e) {
     toast(e.message || '关闭失败', 'error')
+  }
+}
+
+async function onReopen(d) {
+  try {
+    await reopenDemand(d.id)
+    toast('已重新打开需求', 'success')
+    load()
+  } catch (e) {
+    toast(e.message || '操作失败', 'error')
   }
 }
 

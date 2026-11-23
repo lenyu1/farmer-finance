@@ -40,6 +40,13 @@ export function closeDemand(id) {
 }
 
 /**
+ * 重新打开已关闭的需求
+ */
+export function reopenDemand(id) {
+  return http.put('/api/demand/' + id + '/reopen')
+}
+
+/**
  * 删除需求
  */
 export function removeDemand(id) {

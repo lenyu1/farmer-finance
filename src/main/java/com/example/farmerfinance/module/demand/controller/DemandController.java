@@ -85,6 +85,17 @@ public class DemandController {
     }
 
     /**
+     * 重新打开已关闭的需求
+     */
+    @PutMapping("/{id}/reopen")
+    public Result<Void> reopen(
+            @PathVariable("id") String id,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        demandService.reopen(userId, id);
+        return Result.ok("已重新打开需求", null);
+    }
+
+    /**
      * 删除需求
      */
     @DeleteMapping("/{id}")

@@ -202,6 +202,18 @@ public class DemandService {
     }
 
     /**
+     * 重新打开需求：只有发布人本人、且已关闭的需求才能重新打开，回到待响应
+     */
+    public void reopen(String userId, String id) {
+        User user = requireUser(userId);
+        Demand d = requireOwn(user.getId(), id);
+        if (d.getStatus() == null || d.getStatus() != 2) {
+            throw new BusinessException("只有已关闭的需求才能重新打开");
+        }
+        demandMapper.updateStatus(d.getId(), 0);
+    }
+
+    /**
      * 删除需求：只有发布人本人能删
      */
     public void remove(String userId, String id) {
