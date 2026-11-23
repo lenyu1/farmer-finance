@@ -1,0 +1,552 @@
+package com.example.farmerfinance.module.finance.service;
+
+import com.example.farmerfinance.common.exception.BusinessException;
+import com.example.farmerfinance.common.util.IdUtil;
+import com.example.farmerfinance.module.finance.entity.Bank;
+import com.example.farmerfinance.module.finance.entity.BankAgency;
+import com.example.farmerfinance.module.finance.entity.FinanceApply;
+import com.example.farmerfinance.module.finance.entity.FinanceRecord;
+import com.example.farmerfinance.module.finance.mapper.BankAgencyMapper;
+import com.example.farmerfinance.module.finance.mapper.BankMapper;
+import com.example.farmerfinance.module.finance.mapper.FinanceApplyMapper;
+import com.example.farmerfinance.module.finance.mapper.FinanceRecordMapper;
+import com.example.farmerfinance.module.user.entity.User;
+import com.example.farmerfinance.module.user.mapper.UserMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 融资业务：资金方审核融资申请、放款；银行代理关系
+ *
+ * 流程：农户提交申请(0待审核) → 资金方审核通过(1已通过) 或 驳回(2)
+ *       → 资金方对已通过的申请放款(3已放款)，并留一条放款记录。
+ */
+@Service
+public class FinanceService {
+
+    /** 还款方式白名单，与数据库 finance_apply.repay_type 一致 */
+    private static final Set<String> REPAY_TYPES = Set.of("等额本息", "到期还本", "按季付息");
+
+    /** 列表一次返回上限 */
+    private static final int LIMIT = 200;
+
+    private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    private final FinanceApplyMapper applyMapper;
+    private final FinanceRecordMapper recordMapper;
+    private final BankMapper bankMapper;
+    private final BankAgencyMapper agencyMapper;
+    private final UserMapper userMapper;
+
+    public FinanceService(FinanceApplyMapper applyMapper,
+                          FinanceRecordMapper recordMapper,
+                          BankMapper bankMapper,
+                          BankAgencyMapper agencyMapper,
+                          UserMapper userMapper) {
+        this.applyMapper = applyMapper;
+        this.recordMapper = recordMapper;
+        this.bankMapper = bankMapper;
+        this.agencyMapper = agencyMapper;
+        this.userMapper = userMapper;
+    }
+
+    /* ---------------- 银行与代理 ---------------- */
+
+    /**
+     * 全部银行，供资金方选择代理银行、农户申请时选择意向银行
+     */
+    public List<Map<String, Object>> listBanks(String userId) {
+        requireUser(userId);
+        List<Bank> banks = bankMapper.selectAll();
+        List<Map<String, Object>> result = new ArrayList<>(banks.size());
+        for (Bank b : banks) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", b.getId());
+            item.put("bankName", b.getBankName());
+            result.add(item);
+        }
+        return result;
+    }
+
+    /**
+     * 当前资金方代理的银行；为空表示还没选过（前端据此弹窗）
+     */
+    public Map<String, Object> myAgency(String userId) {
+        User me = requireFunder(userId);
+        List<BankAgency> list = agencyMapper.selectByAgentId(me.getId());
+        if (list.isEmpty()) {
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("bound", false);
+            return data;
+        }
+        BankAgency agency = list.get(0);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("bound", true);
+        data.put("bankId", agency.getBankId());
+        data.put("bankName", agency.getBankName());
+        return data;
+    }
+
+    /**
+     * 资金方绑定 / 选择自己代理的银行
+     */
+    @Transactional
+    public Map<String, Object> bindBank(String userId, Map<String, Object> body) {
+        User me = requireFunder(userId);
+        String bankId = text(body == null ? null : body.get("bankId"));
+        if (bankId.isEmpty()) {
+            throw new BusinessException("请选择银行");
+        }
+        Bank bank = bankMapper.selectById(bankId);
+        if (bank == null) {
+            throw new BusinessException("银行不存在");
+        }
+        // 已有代理关系则先清掉，保证一个资金方只代理一家银行
+        List<BankAgency> existed = agencyMapper.selectByAgentId(me.getId());
+        if (!existed.isEmpty()) {
+            throw new BusinessException("你已代理 " + existed.get(0).getBankName() + "，如需更换请联系管理员");
+        }
+
+        BankAgency agency = new BankAgency();
+        agency.setId(IdUtil.next("BA"));
+        agency.setAgentId(me.getId());
+        agency.setBankId(bankId);
+        agency.setCreatedAt(LocalDateTime.now());
+        agencyMapper.insert(agency);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("bound", true);
+        data.put("bankId", bank.getId());
+        data.put("bankName", bank.getBankName());
+        return data;
+    }
+
+    /* ---------------- 农户：申请融资与我的申请 ---------------- */
+
+    /**
+     * 农户提交融资申请：金额 / 期限 / 还款方式 / 用途
+     */
+    @Transactional
+    public Map<String, Object> apply(String userId, Map<String, Object> body) {
+        User me = requireFarmer(userId);
+        if (body == null) {
+            throw new BusinessException("请求参数不能为空");
+        }
+
+        BigDecimal amount = parseAmount(body.get("amount"));
+        Integer termMonths = parseTermMonths(body.get("termMonths"));
+        String repayType = text(body.get("repayType"));
+        if (!REPAY_TYPES.contains(repayType)) {
+            throw new BusinessException("请选择还款方式");
+        }
+        String purpose = text(body.get("purpose"));
+        if (purpose.isEmpty()) {
+            throw new BusinessException("请填写申请用途");
+        }
+        if (purpose.length() > 200) {
+            throw new BusinessException("申请用途不超过 200 字");
+        }
+
+        String bankId = text(body.get("bankId"));
+        Bank bank = null;
+        if (!bankId.isEmpty()) {
+            bank = bankMapper.selectById(bankId);
+            if (bank == null) {
+                throw new BusinessException("所选银行不存在");
+            }
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        FinanceApply apply = new FinanceApply();
+        apply.setId(IdUtil.next("FA"));
+        apply.setApplyNo(IdUtil.next("FIN"));
+        apply.setUserId(me.getId());
+        apply.setPurpose(purpose);
+        apply.setAmount(amount);
+        apply.setTermMonths(termMonths);
+        apply.setRepayType(repayType);
+        apply.setBankId(bank == null ? null : bank.getId());
+        apply.setAuditStatus(0);
+        apply.setCreatedAt(now);
+        apply.setUpdatedAt(now);
+        applyMapper.insert(apply);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", apply.getId());
+        data.put("applyNo", apply.getApplyNo());
+        data.put("auditStatusText", "待审核");
+        return data;
+    }
+
+    /**
+     * 农户「我的申请」列表：状态筛选 + 单号搜索
+     */
+    public List<Map<String, Object>> listMine(String userId, Integer auditStatus, String keyword) {
+        requireFarmer(userId);
+        if (auditStatus != null && (auditStatus != 0 && auditStatus != 2 && auditStatus != 3)) {
+            throw new BusinessException("筛选状态不合法");
+        }
+        String kw = text(keyword);
+        if (kw.length() > 30) {
+            throw new BusinessException("搜索关键词最多 30 个字");
+        }
+
+        List<FinanceApply> list = applyMapper.selectByUserId(
+                userId.trim(), auditStatus, kw.isEmpty() ? null : kw, LIMIT);
+        List<Map<String, Object>> result = new ArrayList<>(list.size());
+        for (FinanceApply a : list) {
+            result.add(toItem(a));
+        }
+        return result;
+    }
+
+    /**
+     * 农户「我的申请」统计：全部 / 审核中 / 已放款 / 已驳回
+     */
+    public Map<String, Object> mineStats(String userId) {
+        requireFarmer(userId);
+        int total = 0;
+        int pending = 0; // 0待审核 + 1已通过
+        int lent = 0;    // 3已放款
+        int rejected = 0; // 2已驳回
+        for (Map<String, Object> row : applyMapper.countByUser(userId.trim())) {
+            int status = toInt(row.get("status"));
+            int cnt = toInt(row.get("cnt"));
+            total += cnt;
+            if (status == 0 || status == 1) {
+                pending += cnt;
+            } else if (status == 3) {
+                lent += cnt;
+            } else if (status == 2) {
+                rejected += cnt;
+            }
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("total", total);
+        data.put("pending", pending);
+        data.put("lent", lent);
+        data.put("rejected", rejected);
+        return data;
+    }
+
+    /* ---------------- 融资审核与放款 ---------------- */
+
+    /**
+     * 资金方审核列表：只显示自己代理银行的申请，auditStatus 为空查全部
+     */
+    public List<Map<String, Object>> listForAudit(String userId, Integer auditStatus, String keyword) {
+        String bankId = requireFunderBank(userId);
+        if (auditStatus != null && (auditStatus < 0 || auditStatus > 4)) {
+            throw new BusinessException("审核状态不合法");
+        }
+        String kw = text(keyword);
+        if (kw.length() > 30) {
+            throw new BusinessException("搜索关键词最多 30 个字");
+        }
+
+        List<FinanceApply> list = applyMapper.selectForAudit(auditStatus, kw.isEmpty() ? null : kw, bankId, LIMIT);
+        List<Map<String, Object>> result = new ArrayList<>(list.size());
+        for (FinanceApply a : list) {
+            result.add(toItem(a));
+        }
+        return result;
+    }
+
+    /**
+     * 融资详情：只查单条（须属于自己代理的银行）
+     */
+    public Map<String, Object> detail(String userId, String id) {
+        String bankId = requireFunderBank(userId);
+        FinanceApply a = requireApply(id);
+        if (!bankId.equals(a.getBankId())) {
+            throw new BusinessException("无权查看其他银行的申请");
+        }
+        Map<String, Object> data = toItem(a);
+        data.put("purpose", a.getPurpose() == null ? "" : a.getPurpose());
+        data.put("auditOpinion", a.getAuditOpinion() == null ? "" : a.getAuditOpinion());
+        data.put("applyNo", a.getApplyNo());
+        return data;
+    }
+
+    /**
+     * 审核：通过(1) / 驳回(2)，只能操作自己代理银行的申请
+     */
+    @Transactional
+    public Map<String, Object> audit(String userId, String id, Map<String, Object> body) {
+        String bankId = requireFunderBank(userId);
+        FinanceApply a = requireApply(id);
+        if (!bankId.equals(a.getBankId())) {
+            throw new BusinessException("无权审核其他银行的申请");
+        }
+        if (a.getAuditStatus() == null || a.getAuditStatus() != 0) {
+            throw new BusinessException("该申请已审核，不能重复操作");
+        }
+
+        Integer status = asInt(body == null ? null : body.get("auditStatus"));
+        if (status == null || (status != 1 && status != 2)) {
+            throw new BusinessException("审核结果不合法");
+        }
+        String opinion = text(body == null ? null : body.get("auditOpinion"));
+        if (status == 2 && opinion.isEmpty()) {
+            throw new BusinessException("驳回时请填写审核意见");
+        }
+
+        applyMapper.updateAudit(a.getId(), status, opinion.isEmpty() ? null : opinion, LocalDateTime.now());
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", a.getId());
+        data.put("auditStatus", status);
+        data.put("auditStatusText", status == 1 ? "已通过" : "已驳回");
+        return data;
+    }
+
+    /**
+     * 放款：只对「已通过(1)」的申请放款，状态推进到 3，留一条放款记录；只能操作自己代理银行的申请
+     */
+    @Transactional
+    public Map<String, Object> lend(String userId, String id) {
+        User me = requireFunder(userId);
+        String bankId = requireFunderBank(userId);
+        FinanceApply a = requireApply(id);
+        if (!bankId.equals(a.getBankId())) {
+            throw new BusinessException("无权对其他银行的申请放款");
+        }
+        if (a.getAuditStatus() == null || a.getAuditStatus() != 1) {
+            throw new BusinessException("只有审核通过的申请才能放款");
+        }
+        BigDecimal amount = nz(a.getApprovedAmount()).compareTo(BigDecimal.ZERO) > 0
+                ? a.getApprovedAmount() : a.getAmount();
+
+        applyMapper.updateLend(a.getId(), me.getId(), amount, LocalDateTime.now());
+
+        FinanceRecord record = new FinanceRecord();
+        record.setId(IdUtil.next("FR"));
+        record.setApplyId(a.getId());
+        record.setInvestorId(me.getId());
+        record.setAmount(amount);
+        record.setIsAgree("是");
+        record.setLendTime(LocalDateTime.now());
+        record.setRepayAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        record.setRepayStatus(0);
+        record.setCreatedAt(LocalDateTime.now());
+        record.setRemark("融资放款");
+        recordMapper.insert(record);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", a.getId());
+        data.put("auditStatus", 3);
+        data.put("auditStatusText", "已放款");
+        data.put("amount", scale(amount));
+        return data;
+    }
+
+    /**
+     * 工作台统计：待审核 / 待放款 / 已放款 / 累计放款额（只统计自己代理银行的申请）
+     */
+    public Map<String, Object> stats(String userId) {
+        User me = requireFunder(userId);
+        String bankId = requireFunderBank(userId);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("pendingAudit", applyMapper.countByAudit(0, bankId));
+        data.put("pendingLend", applyMapper.countByAudit(1, bankId));
+        data.put("lent", applyMapper.countByAudit(3, bankId));
+        data.put("rejected", applyMapper.countByAudit(2, bankId));
+        data.put("totalLent", scale(nz(recordMapper.sumLentAmount(me.getId()))));
+        return data;
+    }
+
+    /* ---------------- 内部 ---------------- */
+
+    private FinanceApply requireApply(String id) {
+        if (id == null || id.isBlank()) {
+            throw new BusinessException("申请不存在");
+        }
+        FinanceApply a = applyMapper.selectById(id.trim());
+        if (a == null) {
+            throw new BusinessException("申请不存在或已删除");
+        }
+        return a;
+    }
+
+    /** 校验登录 + 账号可用（不限角色） */
+    private User requireUser(String userId) {
+        if (userId == null || userId.isBlank()) {
+            throw new BusinessException("请先登录");
+        }
+        User user = userMapper.selectById(userId.trim());
+        if (user == null) {
+            throw new BusinessException("登录状态已失效，请重新登录");
+        }
+        if (user.getStatus() != null && user.getStatus() == 0) {
+            throw new BusinessException("该账号已被禁用，请联系平台管理员");
+        }
+        return user;
+    }
+
+    /** 校验登录 + 必须是农户 */
+    private User requireFarmer(String userId) {
+        if (userId == null || userId.isBlank()) {
+            throw new BusinessException("请先登录");
+        }
+        User user = userMapper.selectById(userId.trim());
+        if (user == null) {
+            throw new BusinessException("登录状态已失效，请重新登录");
+        }
+        if (user.getStatus() != null && user.getStatus() == 0) {
+            throw new BusinessException("该账号已被禁用，请联系平台管理员");
+        }
+        if (!"FARMER".equals(user.getRole())) {
+            throw new BusinessException("该功能仅对农户开放");
+        }
+        return user;
+    }
+
+    /** 校验登录 + 必须是资金方 */
+    private User requireFunder(String userId) {
+        if (userId == null || userId.isBlank()) {
+            throw new BusinessException("请先登录");
+        }
+        User user = userMapper.selectById(userId.trim());
+        if (user == null) {
+            throw new BusinessException("登录状态已失效，请重新登录");
+        }
+        if (user.getStatus() != null && user.getStatus() == 0) {
+            throw new BusinessException("该账号已被禁用，请联系平台管理员");
+        }
+        if (!"FUNDER".equals(user.getRole())) {
+            throw new BusinessException("该功能仅对资金方开放");
+        }
+        return user;
+    }
+
+    /**
+     * 当前资金方代理的银行ID；未绑定银行则提示先去选择
+     */
+    private String requireFunderBank(String userId) {
+        User me = requireFunder(userId);
+        List<BankAgency> list = agencyMapper.selectByAgentId(me.getId());
+        if (list.isEmpty()) {
+            throw new BusinessException("请先选择你代理的银行");
+        }
+        return list.get(0).getBankId();
+    }
+
+    private Map<String, Object> toItem(FinanceApply a) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", a.getId());
+        item.put("applyNo", a.getApplyNo());
+        item.put("amount", scale(nz(a.getAmount())));
+        item.put("approvedAmount", a.getApprovedAmount() == null ? null : scale(a.getApprovedAmount()));
+        item.put("termMonths", a.getTermMonths());
+        item.put("repayType", a.getRepayType());
+        item.put("bankId", a.getBankId() == null ? "" : a.getBankId());
+        item.put("bankName", a.getBankName() == null ? "" : a.getBankName());
+        item.put("auditStatus", a.getAuditStatus());
+        item.put("auditStatusText", auditStatusText(a.getAuditStatus()));
+        item.put("publisherName", a.getPublisherName() == null ? "平台用户" : a.getPublisherName());
+        item.put("createdAt", a.getCreatedAt() == null ? "" : a.getCreatedAt().format(DT));
+        return item;
+    }
+
+    private String auditStatusText(Integer status) {
+        if (status == null) {
+            return "待审核";
+        }
+        switch (status) {
+            case 1:
+                return "已通过";
+            case 2:
+                return "已驳回";
+            case 3:
+                return "已放款";
+            case 4:
+                return "已还清";
+            default:
+                return "待审核";
+        }
+    }
+
+    private Integer asInt(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number) {
+            return ((Number) raw).intValue();
+        }
+        try {
+            return Integer.valueOf(String.valueOf(raw).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private String text(Object raw) {
+        return raw == null ? "" : String.valueOf(raw).trim();
+    }
+
+    /** 解析申请金额，大于 0、最多两位小数 */
+    private BigDecimal parseAmount(Object raw) {
+        String s = text(raw);
+        if (s.isEmpty()) {
+            throw new BusinessException("请填写申请金额");
+        }
+        BigDecimal value;
+        try {
+            value = new BigDecimal(s);
+        } catch (NumberFormatException e) {
+            throw new BusinessException("申请金额格式不正确");
+        }
+        if (value.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("申请金额需大于 0");
+        }
+        if (value.stripTrailingZeros().scale() > 2) {
+            throw new BusinessException("申请金额最多两位小数");
+        }
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** 解析融资期限，正整数、不超过 60 个月 */
+    private Integer parseTermMonths(Object raw) {
+        Integer v = asInt(raw);
+        if (v == null || v <= 0) {
+            throw new BusinessException("请选择融资期限");
+        }
+        if (v > 60) {
+            throw new BusinessException("融资期限最长 60 个月");
+        }
+        return v;
+    }
+
+    /** 安全转 int，用于统计结果里的数值 */
+    private int toInt(Object raw) {
+        if (raw == null) {
+            return 0;
+        }
+        if (raw instanceof Number) {
+            return ((Number) raw).intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(raw).trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private BigDecimal nz(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private BigDecimal scale(BigDecimal value) {
+        return nz(value).setScale(2, RoundingMode.HALF_UP);
+    }
+}

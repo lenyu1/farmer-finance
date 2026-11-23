@@ -73,6 +73,24 @@ const routes = [
         meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '需求详情' }
       },
       {
+        path: 'finance/audit',
+        name: 'financeAudit',
+        component: () => import('../views/finance/FinanceAudit.vue'),
+        meta: { roles: ['FUNDER'], allowText: '资金方', title: '融资管理' }
+      },
+      {
+        path: 'finance/apply',
+        name: 'financeApply',
+        component: () => import('../views/finance/FinanceApply.vue'),
+        meta: { roles: ['FARMER'], allowText: '农户', title: '融资申请' }
+      },
+      {
+        path: 'finance/apply/new',
+        name: 'financeApplyNew',
+        component: () => import('../views/finance/FinanceApplyForm.vue'),
+        meta: { roles: ['FARMER'], allowText: '农户', title: '申请融资' }
+      },
+      {
         path: 'orders',
         name: 'orders',
         component: () => import('../views/order/Orders.vue'),

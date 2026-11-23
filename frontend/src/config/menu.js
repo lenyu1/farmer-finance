@@ -10,13 +10,21 @@ export const MENUS = [
   {
     key: 'finance',
     title: '融资',
+    roleTitles: {
+      FARMER: '融资申请',
+      FUNDER: '融资管理',
+      ADMIN: '融资管理'
+    },
     roles: ['FARMER', 'FUNDER', 'ADMIN'],
     rolePaths: {
       FARMER: '/finance/apply',
       FUNDER: '/finance/audit',
       ADMIN: '/finance/audit'
     },
-    ready: false
+    roleReady: {
+      FARMER: true,
+      FUNDER: true
+    }
   },
   { key: 'knowledge', title: '农业知识', path: '/knowledge', roles: ALL, ready: true },
   { key: 'message', title: '消息', path: '/messages', roles: ALL, ready: true },
@@ -36,6 +44,18 @@ export const MENUS = [
 export function menuPath(menu, role) {
   if (menu.rolePaths) return menu.rolePaths[role] || null
   return menu.path || '/'
+}
+
+/** 菜单在当前身份下的标题；没配 roleTitles 时回落默认 title */
+export function menuTitle(menu, role) {
+  if (menu.roleTitles && menu.roleTitles[role]) return menu.roleTitles[role]
+  return menu.title
+}
+
+/** 菜单在当前身份下是否就绪；没配 roleReady 时回落 ready 字段 */
+export function menuReady(menu, role) {
+  if (menu.roleReady) return !!menu.roleReady[role]
+  return menu.ready !== false
 }
 
 export function canAccess(menu, role) {

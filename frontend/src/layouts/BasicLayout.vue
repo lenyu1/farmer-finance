@@ -11,7 +11,7 @@
           :class="{ active: isActive(menu) }"
           @click="handleClick(menu)"
         >
-          {{ menu.title }}
+          {{ menuTitle(menu, role) }}
           <span v-if="menu.key === 'message' && chat.unread > 0" class="nav-badge">
             {{ chat.unread > 99 ? '99+' : chat.unread }}
           </span>
@@ -44,7 +44,7 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { MENUS, canAccess, menuPath, allowText } from '../config/menu'
+import { MENUS, canAccess, menuPath, menuTitle, menuReady, allowText } from '../config/menu'
 import { getUser, clearUser, roleName } from '../utils/auth'
 import { chat, refreshUnread } from '../utils/chat'
 import { toast } from '../utils/toast'
@@ -60,6 +60,7 @@ onMounted(() => {
 })
 
 const user = computed(() => getUser())
+const role = computed(() => (user.value ? user.value.role : ''))
 const roleText = computed(() => (user.value ? roleName(user.value.role) : '访客'))
 const avatarText = computed(() => {
   if (!user.value) return '?'
@@ -99,8 +100,8 @@ function handleClick(menu) {
     toast('当前身份没有可进入的「' + menu.title + '」页面', 'warn')
     return
   }
-  if (!menu.ready) {
-    toast('「' + menu.title + '」模块还在开发中', 'info')
+  if (!menuReady(menu, current.role)) {
+    toast('「' + menuTitle(menu, current.role) + '」模块还在开发中', 'info')
     return
   }
   router.push(target)
