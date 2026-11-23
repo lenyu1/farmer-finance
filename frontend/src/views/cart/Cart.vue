@@ -232,7 +232,7 @@
         </div>
 
         <p class="pay-line">
-          付款方式：钱包余额
+          付款方式：钱包余额（提交订单后付款需输入支付密码）
           <span class="mono" :class="{ lack: walletBalance < selectedAmount }">
             （可用 ¥{{ money(walletBalance) }}）
           </span>

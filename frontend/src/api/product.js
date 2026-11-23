@@ -34,6 +34,23 @@ export function getProduct(id) {
 }
 
 /**
+ * 编辑商品，只能改自己的；内容改动后重新进入审核队列
+ */
+export function updateProduct(id, data) {
+  return http.put('/api/product/' + id, data)
+}
+
+/**
+ * 上架 / 下架
+ *
+ * @param {string} id 商品ID
+ * @param {number} status 1 上架 / 0 下架
+ */
+export function updateProductStatus(id, status) {
+  return http.put('/api/product/' + id + '/status', { status })
+}
+
+/**
  * 删除商品，后端会同时清理 product_image 记录和磁盘图片文件
  */
 export function deleteProduct(id) {

@@ -43,6 +43,12 @@ const routes = [
         meta: { roles: ['FARMER'], allowText: '农户', title: '发布货源' }
       },
       {
+        path: 'my-products/:id/edit',
+        name: 'productUpdate',
+        component: () => import('../views/product/ProductEdit.vue'),
+        meta: { roles: ['FARMER'], allowText: '农户', title: '编辑货源' }
+      },
+      {
         path: 'product/:id',
         name: 'productDetail',
         component: () => import('../views/product/ProductDetail.vue'),

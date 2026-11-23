@@ -63,6 +63,9 @@
                 </span>
                 <span class="name">{{ g.name }}</span>
               </div>
+              <p v-if="g.auditStatus === 2 && g.auditRemark" class="reject-line">
+                驳回原因：{{ g.auditRemark }}
+              </p>
             </td>
             <td>{{ g.category }}</td>
             <td class="mono">¥{{ Number(g.price).toFixed(2) }}<em class="unit">/{{ g.unit }}</em></td>
@@ -72,8 +75,12 @@
             </td>
             <td class="muted">{{ g.listedAt }}</td>
             <td class="ta-r">
-              <span class="op" @click="todo('编辑商品')">编辑</span>
-              <span class="op" @click="toggleStatus(g)">
+              <span class="op" @click="editGoods(g)">编辑</span>
+              <span
+                class="op"
+                :class="{ disabled: g.auditStatus !== 1 }"
+                @click="toggleStatus(g)"
+              >
                 {{ g.statusText === '在售' ? '下架' : '上架' }}
               </span>
               <span class="op danger" @click="removeGoods(g)">删除</span>
@@ -93,16 +100,18 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from '../../utils/toast'
-import { listMyProducts, deleteProduct } from '../../api/product'
+import { listMyProducts, deleteProduct, updateProductStatus } from '../../api/product'
 
 const router = useRouter()
 
-const TABS = ['全部', '在售', '待审核', '已下架']
+const TABS = ['全部', '在售', '待审核', '已驳回', '已下架']
 const activeTab = ref('全部')
 
 const goods = ref([])
 const loading = ref(true)
 const loadError = ref('')
+/** 正在上下架的商品ID，避免连点 */
+const busyId = ref('')
 
 async function load() {
   loading.value = true
@@ -132,6 +141,7 @@ function countOf(tab) {
 const stats = computed(() => [
   { label: '在售商品', value: countOf('在售') },
   { label: '待审核', value: countOf('待审核') },
+  { label: '已驳回', value: countOf('已驳回') },
   { label: '已下架', value: countOf('已下架') },
   { label: '全部商品', value: goods.value.length }
 ])
@@ -156,6 +166,7 @@ function categoryMark(category) {
 function statusClass(status) {
   if (status === '在售') return 'tag-done'
   if (status === '待审核') return 'tag-wait'
+  if (status === '已驳回') return 'tag-fail'
   return 'tag-mute'
 }
 
@@ -178,13 +189,33 @@ async function removeGoods(g) {
   }
 }
 
-function toggleStatus() {
-  // 上下架要配合审核状态，等审核模块做完再开放，避免前端假切换造成数据不一致
-  toast('上下架功能将与审核模块一起开放', 'info')
+function toggleStatus(g) {
+  if (busyId.value) return
+  if (g.auditStatus !== 1) {
+    toast('商品审核通过后才能上架', 'info')
+    return
+  }
+  const next = g.statusText === '在售' ? 0 : 1
+  const tip =
+    next === 1
+      ? '上架「' + g.name + '」？审核已通过，上架后会出现在货源大厅。'
+      : '下架「' + g.name + '」？下架后买家在货源大厅看不到，可以随时重新上架。'
+  if (!window.confirm(tip)) return
+
+  busyId.value = g.id
+  updateProductStatus(g.id, next)
+    .then((data) => {
+      g.statusText = data.statusText
+      toast(next === 1 ? '已上架' : '已下架', 'success')
+    })
+    .catch((e) => toast(e.message, 'warn'))
+    .finally(() => {
+      busyId.value = ''
+    })
 }
 
-function todo(title) {
-  toast('「' + title + '」模块还在开发中', 'info')
+function editGoods(g) {
+  router.push('/my-products/' + g.id + '/edit')
 }
 </script>
 
@@ -228,7 +259,7 @@ function todo(title) {
 
 .stat-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 12px;
   margin-top: 20px;
 }
@@ -417,6 +448,23 @@ function todo(title) {
 }
 
 .op.danger {
+  color: #A32D2D;
+}
+
+.op.disabled {
+  color: var(--ink3);
+  cursor: not-allowed;
+}
+
+.op.disabled:hover {
+  text-decoration: none;
+}
+
+.reject-line {
+  margin-top: 6px;
+  padding-left: 4px;
+  font-size: 11px;
+  line-height: 1.5;
   color: #A32D2D;
 }
 

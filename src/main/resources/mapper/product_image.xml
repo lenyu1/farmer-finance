@@ -24,4 +24,9 @@
         WHERE image_url = #{url}
     </select>
 
+    <!-- 编辑商品时先清空旧图再按新顺序插入，sort_order=0 为封面 -->
+    <delete id="deleteByProductId">
+        DELETE FROM `product_image` WHERE product_id = #{productId}
+    </delete>
+
 </mapper>

@@ -26,4 +26,9 @@ public interface ProductImageMapper {
      * 统计某张图片被多少个商品引用，删除单张图片前用来判断是否还能删
      */
     int countByUrl(@Param("url") String url);
+
+    /**
+     * 清空某个商品的图片记录，编辑商品时先删后插
+     */
+    int deleteByProductId(@Param("productId") String productId);
 }

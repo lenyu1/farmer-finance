@@ -155,6 +155,59 @@
       </button>
     </div>
 
+    <!-- 支付密码确认 -->
+    <div v-if="payTarget" class="mask" @click.self="closePay">
+      <div class="dialog pay-dialog">
+        <div class="dialog-head">
+          <div>
+            <h3>支付确认</h3>
+            <p class="dialog-sub mono">{{ payTarget.id }}</p>
+          </div>
+          <button class="dialog-x" @click="closePay">✕</button>
+        </div>
+
+        <div class="pay-amount">
+          <span>应付金额</span>
+          <b class="mono">¥{{ money(payTarget.totalAmount) }}</b>
+        </div>
+
+        <p class="pay-balance">
+          钱包余额 <span class="mono">¥{{ money(walletBalance) }}</span>
+          <template v-if="walletBalance >= Number(payTarget.totalAmount || 0)">
+            ，支付后剩 <span class="mono">¥{{ money(walletBalance - Number(payTarget.totalAmount || 0)) }}</span>
+          </template>
+        </p>
+
+        <template v-if="payPwdSet">
+          <label class="pay-field">
+            <span>支付密码</span>
+            <input
+              v-model="payPwd"
+              type="password"
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="6"
+              placeholder="请输入 6 位支付密码"
+              @keyup.enter="confirmPay"
+            />
+          </label>
+          <p class="pay-hint">密码为钱包的 6 位数字密码，忘记可到「我的钱包」重设</p>
+        </template>
+
+        <template v-else>
+          <p class="pay-empty">你还没有设置支付密码，设置之后才能用钱包余额付款。</p>
+        </template>
+
+        <div class="pay-actions">
+          <button class="btn-sm ghost" @click="closePay">取消</button>
+          <button v-if="payPwdSet" class="btn-sm primary" :disabled="payBusy || payPwd.length !== 6" @click="confirmPay">
+            {{ payBusy ? '支付中…' : '确认支付' }}
+          </button>
+          <button v-else class="btn-sm primary" @click="goSetPassword">去设置支付密码</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 订单详情 -->
     <div v-if="detailOpen" class="mask" @click.self="closeDetail">
       <div class="dialog">
@@ -206,7 +259,7 @@
             </div>
           </div>
 
-          <p class="pay-tip">当前为模拟支付，点「去支付」直接标记为已付款</p>
+          <p class="pay-tip">付款时需输入钱包支付密码，密码不对不会扣款</p>
         </template>
       </div>
     </div>
@@ -265,11 +318,19 @@ const busy = ref('')
 
 /** 钱包余额，付款前用来提示够不够 */
 const walletBalance = ref(0)
+/** 钱包是否已设置支付密码，没设置时弹窗引导去设置 */
+const payPwdSet = ref(true)
+
+/** 待支付的订单与输入的密码 */
+const payTarget = ref(null)
+const payPwd = ref('')
+const payBusy = ref(false)
 
 async function loadWallet() {
   try {
     const data = await getWallet()
     walletBalance.value = Number(data.balance || 0)
+    payPwdSet.value = !!data.payPasswordSet
   } catch (e) {
     walletBalance.value = 0
   }
@@ -430,20 +491,45 @@ async function pay(o) {
     if (go) router.push('/wallet')
     return
   }
-  if (!window.confirm('将从钱包余额扣款 ¥' + money(total) + '，当前余额 ¥' + money(walletBalance.value) + '，确认支付？')) {
+  payTarget.value = o
+  payPwd.value = ''
+}
+
+function closePay() {
+  if (payBusy.value) return
+  payTarget.value = null
+  payPwd.value = ''
+}
+
+function goSetPassword() {
+  payTarget.value = null
+  payPwd.value = ''
+  toast('先设置支付密码，再回来付款', 'info')
+  router.push('/wallet')
+}
+
+async function confirmPay() {
+  if (!payTarget.value || payBusy.value) return
+  if (!/^\d{6}$/.test(payPwd.value)) {
+    toast('请输入 6 位数字支付密码', 'warn')
     return
   }
 
-  busy.value = o.id
+  payBusy.value = true
   try {
-    const data = await payOrder(o.id)
+    const data = await payOrder(payTarget.value.id, payPwd.value)
     toast('付款成功，钱包余额 ¥' + money(data.balance), 'success')
+    payTarget.value = null
+    payPwd.value = ''
     await load()
     await loadWallet()
+    if (detailOpen.value && detail.value && detail.value.id === data.id) {
+      openDetail({ id: data.id })
+    }
   } catch (e) {
     toast(e.message, 'error')
   } finally {
-    busy.value = ''
+    payBusy.value = false
   }
 }
 
@@ -978,6 +1064,89 @@ onMounted(() => {
   font-size: 12.5px;
   color: var(--ink3);
   text-align: center;
+}
+
+/* 支付密码弹窗 */
+.pay-dialog {
+  max-width: 380px;
+}
+
+.pay-amount {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 16px 0 6px;
+  padding: 14px;
+  background: #FBF8F1;
+  border-radius: var(--radius-sm);
+}
+
+.pay-amount span {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.pay-amount b {
+  font-size: 22px;
+  color: var(--accent);
+}
+
+.pay-balance {
+  font-size: 11.5px;
+  color: var(--ink3);
+}
+
+.pay-field {
+  display: block;
+  margin-top: 16px;
+}
+
+.pay-field span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.pay-field input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  font-size: 18px;
+  letter-spacing: 8px;
+  color: var(--ink);
+  background: #F7F4EC;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.pay-field input:focus {
+  background: #fff;
+  border-color: var(--accent);
+}
+
+.pay-hint {
+  margin-top: 7px;
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.pay-empty {
+  margin-top: 14px;
+  padding: 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #A32D2D;
+  background: #FCEBEB;
+  border-radius: var(--radius-sm);
+}
+
+.pay-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
 }
 
 .detail-product {

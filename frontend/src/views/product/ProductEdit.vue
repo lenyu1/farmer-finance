@@ -2,8 +2,14 @@
   <div class="page">
     <header class="page-hd">
       <div>
-        <h1 class="page-title">发布货源</h1>
-        <p class="page-sub">填写商品信息，提交后由平台审核，通过即上架货源大厅</p>
+        <h1 class="page-title">{{ isEdit ? '编辑货源' : '发布货源' }}</h1>
+        <p class="page-sub">
+          {{
+            isEdit
+              ? '修改后会重新提交平台审核，审核期间不在货源大厅展示'
+              : '填写商品信息，提交后由平台审核，通过即上架货源大厅'
+          }}
+        </p>
       </div>
       <button class="back-btn" @click="goBack">返回我的货源</button>
     </header>
@@ -145,15 +151,58 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import ImageCropper from '../../components/ImageCropper.vue'
 import { toast } from '../../utils/toast'
 import { CATEGORIES, unitsFor, calcText } from '../../config/unit'
 import { uploadImage, deleteImage } from '../../api/upload'
-import { publishProduct } from '../../api/product'
+import { publishProduct, getProduct, updateProduct } from '../../api/product'
 
+const route = useRoute()
 const router = useRouter()
+
+/** 带 id 进来就是编辑，否则是新建 */
+const editId = computed(() => route.params.id || '')
+const isEdit = computed(() => !!editId.value)
+
+/** 编辑时带出来的原图，离开页面不能删（删了数据库里还引用着） */
+const existingUrls = new Set()
+const loadingProduct = ref(false)
+
+async function loadProduct() {
+  loadingProduct.value = true
+  try {
+    const data = await getProduct(editId.value)
+    form.name = data.name || ''
+    form.category = data.category || ''
+    form.price = data.price === null || data.price === undefined ? null : Number(data.price)
+    form.stock = data.stock === null || data.stock === undefined ? null : Number(data.stock)
+    form.detail = data.detail || ''
+
+    const units = unitsFor(data.category)
+    if (units.includes(data.unit)) {
+      form.unit = data.unit
+    } else {
+      form.unit = CUSTOM
+      form.customUnit = data.unit || ''
+    }
+
+    images.value = (data.images || []).map((url) => {
+      existingUrls.add(url)
+      return { url }
+    })
+  } catch (e) {
+    toast(e.message, 'warn')
+    router.push('/my-products')
+  } finally {
+    loadingProduct.value = false
+  }
+}
+
+onMounted(() => {
+  if (isEdit.value) loadProduct()
+})
 
 const CUSTOM = '__custom__'
 
@@ -238,8 +287,10 @@ function removeImage(index) {
   const img = images.value[index]
   if (!img) return
   images.value.splice(index, 1)
-  // 这张图还没入库，同步删掉磁盘文件；删不掉也只是留个孤儿文件，不阻断操作
-  deleteImage(img.url)
+  // 编辑时带出来的原图先不删文件：保存时后端会按新列表清理，中途退出也不会丢图
+  if (!existingUrls.has(img.url)) {
+    deleteImage(img.url)
+  }
 }
 
 function setCover(index) {
@@ -308,7 +359,7 @@ async function submit() {
 
   submitting.value = true
   try {
-    await publishProduct({
+    const payload = {
       name: form.name.trim(),
       category: form.category,
       price: Number(form.price),
@@ -316,9 +367,16 @@ async function submit() {
       stock: Number(form.stock),
       detail: form.detail.trim(),
       images: images.value.map((i) => i.url)
-    })
-    submitted = true
-    toast('已提交，等待平台审核', 'success')
+    }
+    if (isEdit.value) {
+      await updateProduct(editId.value, payload)
+      submitted = true
+      toast('修改已提交，等待平台重新审核', 'success')
+    } else {
+      await publishProduct(payload)
+      submitted = true
+      toast('已提交，等待平台审核', 'success')
+    }
     router.push('/my-products')
   } catch (e) {
     toast(e.message, 'warn')
@@ -333,7 +391,10 @@ async function submit() {
  */
 onBeforeUnmount(() => {
   if (submitted) return
-  images.value.forEach((img) => deleteImage(img.url))
+  // 只清理本次新上传、还没入库的图；编辑时带出来的原图不能动
+  images.value.forEach((img) => {
+    if (!existingUrls.has(img.url)) deleteImage(img.url)
+  })
 })
 </script>
 
