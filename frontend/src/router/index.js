@@ -73,6 +73,24 @@ const routes = [
         meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '需求详情' }
       },
       {
+        path: 'finance/audit',
+        name: 'financeAudit',
+        component: () => import('../views/finance/FinanceAudit.vue'),
+        meta: { roles: ['FUNDER'], allowText: '资金方', title: '融资管理' }
+      },
+      {
+        path: 'finance/apply',
+        name: 'financeApply',
+        component: () => import('../views/finance/FinanceApply.vue'),
+        meta: { roles: ['FARMER'], allowText: '农户', title: '融资申请' }
+      },
+      {
+        path: 'finance/apply/new',
+        name: 'financeApplyNew',
+        component: () => import('../views/finance/FinanceApplyForm.vue'),
+        meta: { roles: ['FARMER'], allowText: '农户', title: '申请融资' }
+      },
+      {
         path: 'orders',
         name: 'orders',
         component: () => import('../views/order/Orders.vue'),
@@ -122,6 +140,33 @@ const routes = [
         name: 'knowledgeEdit',
         component: () => import('../views/knowledge/KnowledgeEdit.vue'),
         meta: { roles: ['EXPERT'], allowText: '农业专家', title: '编辑文章' }
+      },
+      {
+        path: 'appoints',
+        name: 'appoints',
+        component: () => import('../views/appoint/AppointList.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '预约专家'
+        }
+      },
+      {
+        path: 'appoints/new',
+        name: 'appointCreate',
+        component: () => import('../views/appoint/AppointCreate.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '预约专家'
+        }
+      },
+      {
+        path: 'appoints/my',
+        name: 'appointMy',
+        component: () => import('../views/appoint/AppointMy.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '我的预约'
+        }
       },
       {
         path: 'profile',

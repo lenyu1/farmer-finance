@@ -3,6 +3,116 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.farmerfinance.module.finance.mapper.FinanceApplyMapper">
 
-    <!-- 待实现 -->
+    <sql id="baseColumns">
+        f.id, f.apply_no, f.user_id, f.lender_id, f.purpose, f.amount,
+        f.approved_amount, f.term_months, f.repay_type, f.bank_id, f.audit_status,
+        f.audit_opinion, f.created_at, f.updated_at
+    </sql>
+
+    <insert id="insert" parameterType="com.example.farmerfinance.module.finance.entity.FinanceApply">
+        INSERT INTO `finance_apply`
+            (id, apply_no, user_id, purpose, amount, term_months, repay_type, bank_id, audit_status, created_at, updated_at)
+        VALUES
+            (#{id}, #{applyNo}, #{userId}, #{purpose}, #{amount}, #{termMonths}, #{repayType},
+             #{bankId}, #{auditStatus}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <select id="selectById" resultType="com.example.farmerfinance.module.finance.entity.FinanceApply">
+        SELECT
+        <include refid="baseColumns"/>,
+        u.name AS publisher_name,
+        b.bank_name AS bank_name
+        FROM `finance_apply` f
+        LEFT JOIN `user` u ON u.id = f.user_id
+        LEFT JOIN `bank` b ON b.id = f.bank_id
+        WHERE f.id = #{id}
+        LIMIT 1
+    </select>
+
+    <!-- 资金方审核列表：仅限自己代理银行的申请，auditStatus 为空查全部，关键词匹配单号或申请人昵称，倒序 -->
+    <select id="selectForAudit" resultType="com.example.farmerfinance.module.finance.entity.FinanceApply">
+        SELECT
+        <include refid="baseColumns"/>,
+        u.name AS publisher_name,
+        b.bank_name AS bank_name
+        FROM `finance_apply` f
+        LEFT JOIN `user` u ON u.id = f.user_id
+        LEFT JOIN `bank` b ON b.id = f.bank_id
+        <where>
+            <if test="bankId != null and bankId != ''">
+                f.bank_id = #{bankId}
+            </if>
+            <if test="auditStatus != null">
+                AND f.audit_status = #{auditStatus}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (f.apply_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR u.name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY f.created_at DESC, f.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectByUserId" resultType="com.example.farmerfinance.module.finance.entity.FinanceApply">
+        SELECT
+        <include refid="baseColumns"/>,
+        u.name AS publisher_name,
+        b.bank_name AS bank_name
+        FROM `finance_apply` f
+        LEFT JOIN `user` u ON u.id = f.user_id
+        LEFT JOIN `bank` b ON b.id = f.bank_id
+        WHERE f.user_id = #{userId}
+        <if test="auditStatus != null and auditStatus == 0">
+            AND f.audit_status IN (0, 1)
+        </if>
+        <if test="auditStatus != null and auditStatus == 2">
+            AND f.audit_status = 2
+        </if>
+        <if test="auditStatus != null and auditStatus == 3">
+            AND f.audit_status = 3
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND f.apply_no LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+        ORDER BY f.created_at DESC, f.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countByUser" resultType="java.util.Map">
+        SELECT audit_status AS status, COUNT(*) AS cnt
+        FROM `finance_apply`
+        WHERE user_id = #{userId}
+        GROUP BY audit_status
+    </select>
+
+    <update id="updateAudit">
+        UPDATE `finance_apply`
+        SET audit_status = #{auditStatus},
+            audit_opinion = #{auditOpinion},
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateLend">
+        UPDATE `finance_apply`
+        SET lender_id = #{lenderId},
+            approved_amount = #{approvedAmount},
+            audit_status = 3,
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <select id="countByAudit" resultType="int">
+        SELECT COUNT(*) FROM `finance_apply`
+        <where>
+            <if test="auditStatus != null">
+                audit_status = #{auditStatus}
+            </if>
+            <if test="bankId != null and bankId != ''">
+                AND bank_id = #{bankId}
+            </if>
+        </where>
+    </select>
 
 </mapper>

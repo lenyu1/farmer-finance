@@ -3,6 +3,26 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.farmerfinance.module.finance.mapper.FinanceRecordMapper">
 
-    <!-- 待实现 -->
+    <insert id="insert" parameterType="com.example.farmerfinance.module.finance.entity.FinanceRecord">
+        INSERT INTO `finance_record`
+            (id, apply_id, investor_id, amount, is_agree, lend_time, repay_amount, repay_status, created_at, remark)
+        VALUES
+            (#{id}, #{applyId}, #{investorId}, #{amount}, #{isAgree}, #{lendTime},
+             #{repayAmount}, #{repayStatus}, #{createdAt}, #{remark})
+    </insert>
+
+    <select id="selectByApplyId" resultType="com.example.farmerfinance.module.finance.entity.FinanceRecord">
+        SELECT id, apply_id, investor_id, amount, is_agree, lend_time,
+               repay_amount, repay_status, created_at, remark
+        FROM `finance_record`
+        WHERE apply_id = #{applyId}
+        ORDER BY created_at DESC
+    </select>
+
+    <select id="sumLentAmount" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(amount), 0)
+        FROM `finance_record`
+        WHERE investor_id = #{investorId}
+    </select>
 
 </mapper>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.farmerfinance.module.finance.mapper.BankAgencyMapper">
+
+    <insert id="insert" parameterType="com.example.farmerfinance.module.finance.entity.BankAgency">
+        INSERT INTO `bank_agency`
+            (id, agent_id, bank_id, created_at)
+        VALUES
+            (#{id}, #{agentId}, #{bankId}, #{createdAt})
+    </insert>
+
+    <select id="selectByAgentId" resultType="com.example.farmerfinance.module.finance.entity.BankAgency">
+        SELECT a.id, a.agent_id, a.bank_id, a.created_at, b.bank_name AS bank_name
+        FROM `bank_agency` a
+        LEFT JOIN `bank` b ON b.id = a.bank_id
+        WHERE a.agent_id = #{agentId}
+        ORDER BY a.created_at ASC
+    </select>
+
+</mapper>

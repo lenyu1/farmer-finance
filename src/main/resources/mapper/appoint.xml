@@ -1,8 +1,138 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
-        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.farmerfinance.module.appoint.mapper.AppointMapper">
 
-    <!-- 待实现 -->
+    <!--
+      专家列表：只取 role=EXPERT 且正常状态的用户。
+      领域（specialty）按该专家已发布知识中出现最多的分类反推，没发过文章的归「综合」。
+      预约次数（appointCount）与知识总阅读量（viewSum）通过子查询聚合，避免与主查询笛卡尔积。
+    -->
+    <select id="selectExperts" resultType="java.util.Map">
+        SELECT u.id                                          AS `id`,
+               COALESCE(u.name, '专家')                       AS `name`,
+               COALESCE(u.location, '')                       AS `location`,
+               COALESCE(u.intro, '')                          AS `intro`,
+               COALESCE(s.specialty, '综合')                  AS `specialty`,
+               COALESCE(a.cnt, 0)                             AS `appointCount`,
+               COALESCE(v.sum, 0)                             AS `viewSum`
+        FROM `user` u
+        LEFT JOIN (
+            SELECT user_id,
+                   SUBSTRING_INDEX(GROUP_CONCAT(category ORDER BY cnt DESC, category), ',', 1) AS specialty
+            FROM (
+                SELECT user_id, category, COUNT(*) AS cnt
+                FROM `agc_knowledge`
+                WHERE status = 1 AND category IS NOT NULL AND category != ''
+                GROUP BY user_id, category
+            ) t
+            GROUP BY user_id
+        ) s ON s.user_id = u.id
+        LEFT JOIN (SELECT expert_id, COUNT(*) AS cnt FROM `appoint` GROUP BY expert_id) a ON a.expert_id = u.id
+        LEFT JOIN (SELECT user_id, SUM(view_count) AS sum FROM `agc_knowledge` WHERE status = 1 GROUP BY user_id) v ON v.user_id = u.id
+        <where>
+            u.role = 'EXPERT' AND u.status = 1
+            <if test="category != null and category != '' and category != '全部'">
+                AND s.specialty = #{category}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (COALESCE(u.name, '') LIKE CONCAT('%', #{keyword}, '%')
+                     OR COALESCE(u.location, '') LIKE CONCAT('%', #{keyword}, '%')
+                     OR COALESCE(s.specialty, '') LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        <choose>
+            <when test="sort == 'appoint'">
+                ORDER BY `appointCount` DESC, `viewSum` DESC, u.id
+            </when>
+            <when test="sort == 'view'">
+                ORDER BY `viewSum` DESC, `appointCount` DESC, u.id
+            </when>
+            <otherwise>
+                ORDER BY (`appointCount` * 1000 + `viewSum`) DESC, u.id
+            </otherwise>
+        </choose>
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countExperts" resultType="int">
+        SELECT COUNT(*)
+        FROM `user` u
+        LEFT JOIN (
+            SELECT user_id,
+                   SUBSTRING_INDEX(GROUP_CONCAT(category ORDER BY cnt DESC, category), ',', 1) AS specialty
+            FROM (
+                SELECT user_id, category, COUNT(*) AS cnt
+                FROM `agc_knowledge`
+                WHERE status = 1 AND category IS NOT NULL AND category != ''
+                GROUP BY user_id, category
+            ) t
+            GROUP BY user_id
+        ) s ON s.user_id = u.id
+        <where>
+            u.role = 'EXPERT' AND u.status = 1
+            <if test="category != null and category != '' and category != '全部'">
+                AND s.specialty = #{category}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (COALESCE(u.name, '') LIKE CONCAT('%', #{keyword}, '%')
+                     OR COALESCE(u.location, '') LIKE CONCAT('%', #{keyword}, '%')
+                     OR COALESCE(s.specialty, '') LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </select>
+
+    <select id="selectRank" resultType="java.util.Map">
+        SELECT u.id                                          AS `id`,
+               COALESCE(u.name, '专家')                       AS `name`,
+               COALESCE(u.location, '')                       AS `location`,
+               COALESCE(a.cnt, 0)                             AS `appointCount`,
+               COALESCE(v.sum, 0)                             AS `viewSum`
+        FROM `user` u
+        LEFT JOIN (SELECT expert_id, COUNT(*) AS cnt FROM `appoint` GROUP BY expert_id) a ON a.expert_id = u.id
+        LEFT JOIN (SELECT user_id, SUM(view_count) AS sum FROM `agc_knowledge` WHERE status = 1 GROUP BY user_id) v ON v.user_id = u.id
+        WHERE u.role = 'EXPERT' AND u.status = 1
+        ORDER BY (`appointCount` * 1000 + `viewSum`) DESC, u.id
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectByUser" resultType="com.example.farmerfinance.module.appoint.entity.Appoint">
+        SELECT a.id, a.expert_id, a.user_id, a.appoint_time, a.created_at, a.end_time,
+               a.duration, a.topic, a.status, a.remark,
+               COALESCE(eu.name, '专家') AS expertName,
+               COALESCE(eu.location, '') AS expertLocation
+        FROM `appoint` a
+        JOIN `user` eu ON eu.id = a.expert_id
+        WHERE a.user_id = #{userId}
+        ORDER BY a.appoint_time DESC, a.id DESC
+    </select>
+
+    <select id="selectByExpert" resultType="com.example.farmerfinance.module.appoint.entity.Appoint">
+        SELECT a.id, a.expert_id, a.user_id, a.appoint_time, a.created_at, a.end_time,
+               a.duration, a.topic, a.status, a.remark,
+               COALESCE(uu.name, '用户') AS userName,
+               uu.role                      AS userRole,
+               COALESCE(uu.location, '')    AS userLocation
+        FROM `appoint` a
+        JOIN `user` uu ON uu.id = a.user_id
+        WHERE a.expert_id = #{expertId}
+        ORDER BY a.appoint_time DESC, a.id DESC
+    </select>
+
+    <select id="selectById" resultType="com.example.farmerfinance.module.appoint.entity.Appoint">
+        SELECT id, expert_id, user_id, appoint_time, created_at, end_time, duration, topic, status, remark
+        FROM `appoint`
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO `appoint`
+            (id, expert_id, user_id, appoint_time, end_time, duration, topic, status, remark, created_at)
+        VALUES
+            (#{id}, #{expertId}, #{userId}, #{appointTime}, #{endTime}, #{duration}, #{topic}, 0, #{remark}, NOW())
+    </insert>
+
+    <update id="updateStatus">
+        UPDATE `appoint` SET status = #{status} WHERE id = #{id}
+    </update>
 
 </mapper>
