@@ -85,6 +85,145 @@ public class ProductService {
             throw new BusinessException("请求参数不能为空");
         }
 
+        Product product = new Product();
+        List<String> images = applyForm(body, product, farmer);
+
+        product.setId(IdUtil.next("P"));
+        product.setUserId(farmer.getId());
+        // 新发布的商品先进审核队列，审核通过后才出现在货源大厅
+        product.setAuditStatus(0);
+        product.setStatus(1);
+        product.setListedAt(LocalDateTime.now());
+
+        productMapper.insert(product);
+
+        List<ProductImage> rows = new ArrayList<>(images.size());
+        for (int i = 0; i < images.size(); i++) {
+            ProductImage img = new ProductImage();
+            img.setId(IdUtil.next("I"));
+            img.setProductId(product.getId());
+            img.setImageUrl(images.get(i));
+            img.setSortOrder(i);
+            rows.add(img);
+        }
+        productImageMapper.batchInsert(rows);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", product.getId());
+        data.put("name", product.getName());
+        data.put("statusText", "待审核");
+        data.put("listedAt", product.getListedAt().format(DT));
+        return data;
+    }
+
+    /**
+     * 编辑商品：只能改自己的商品
+     *
+     * 内容改动后重新进入审核队列，避免「先发一个过审的商品，再改成别的东西」绕过审核。
+     * 图片整体替换：新列表里没有的旧图会连同磁盘文件一起清掉。
+     */
+    @Transactional
+    public Map<String, Object> update(String userId, String productId, Map<String, Object> body) {
+        User farmer = requireFarmer(userId);
+        if (productId == null || productId.isBlank()) {
+            throw new BusinessException("请选择要编辑的商品");
+        }
+        if (body == null) {
+            throw new BusinessException("请求参数不能为空");
+        }
+
+        Product product = productMapper.selectById(productId.trim());
+        if (product == null) {
+            throw new BusinessException("商品不存在或已删除");
+        }
+        if (!farmer.getId().equals(product.getUserId())) {
+            throw new BusinessException("只能编辑自己发布的商品");
+        }
+
+        List<String> images = applyForm(body, product, farmer);
+        List<String> oldUrls = productImageMapper.selectUrlsByProductId(product.getId());
+
+        productMapper.update(product);
+
+        productImageMapper.deleteByProductId(product.getId());
+        List<ProductImage> rows = new ArrayList<>(images.size());
+        for (int i = 0; i < images.size(); i++) {
+            ProductImage img = new ProductImage();
+            img.setId(IdUtil.next("I"));
+            img.setProductId(product.getId());
+            img.setImageUrl(images.get(i));
+            img.setSortOrder(i);
+            rows.add(img);
+        }
+        productImageMapper.batchInsert(rows);
+
+        // 被移除的旧图数据库里已经没有引用了，磁盘文件也一起删掉
+        for (String url : oldUrls) {
+            if (!images.contains(url)) {
+                FileUtil.deleteByUrl(url, farmer.getId(), uploadRoot);
+            }
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", product.getId());
+        data.put("name", product.getName());
+        data.put("statusText", "待审核");
+        data.put("listedAt", product.getListedAt() == null ? "" : product.getListedAt().format(DT));
+        return data;
+    }
+
+    /**
+     * 上架 / 下架：只能操作自己的商品，且只有审核通过的商品能上架
+     *
+     * @param body { status: 0 下架 / 1 上架 }
+     */
+    @Transactional
+    public Map<String, Object> setStatus(String userId, String productId, Map<String, Object> body) {
+        User farmer = requireFarmer(userId);
+        if (productId == null || productId.isBlank()) {
+            throw new BusinessException("请选择要操作的商品");
+        }
+
+        Product product = productMapper.selectById(productId.trim());
+        if (product == null) {
+            throw new BusinessException("商品不存在或已删除");
+        }
+        if (!farmer.getId().equals(product.getUserId())) {
+            throw new BusinessException("只能操作自己发布的商品");
+        }
+
+        Integer status = asInt(body == null ? null : body.get("status"));
+        if (status == null || (status != 0 && status != 1)) {
+            throw new BusinessException("上下架状态不合法");
+        }
+        if (status == 1) {
+            if (product.getAuditStatus() == null || product.getAuditStatus() != 1) {
+                throw new BusinessException("商品审核通过后才能上架");
+            }
+            if (product.getStock() == null || product.getStock() <= 0) {
+                throw new BusinessException("库存为 0，请先补充库存再上架");
+            }
+        }
+
+        if (product.getStatus() != null && product.getStatus().equals(status)) {
+            // 状态没变就不写库，避免 updated_at 被无意义刷新
+            return statusResult(product.getId(), status);
+        }
+
+        productMapper.updateStatus(product.getId(), status);
+        return statusResult(product.getId(), status);
+    }
+
+    private Map<String, Object> statusResult(String id, int status) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", id);
+        data.put("status", status);
+        data.put("statusText", status == 1 ? "在售" : "已下架");
+        return data;
+    }
+
+    /** 把表单校验结果写进 product（新增与编辑共用），返回图片列表 */
+    private List<String> applyForm(Map<String, Object> body, Product target, User farmer) {
         String name = text(body.get("name"));
         if (name.length() < 2) {
             throw new BusinessException("商品名称至少 2 个字");
@@ -115,40 +254,20 @@ public class ProductService {
         }
 
         List<String> images = parseImages(body.get("images"), farmer.getId());
-
-        Product product = new Product();
-        product.setId(IdUtil.next("P"));
-        product.setUserId(farmer.getId());
-        product.setName(name);
-        product.setCategory(category);
-        product.setPrice(price);
-        product.setUnit(unit);
-        product.setStock(stock);
-        product.setProductDetail(detail.isEmpty() ? null : detail);
-        // 新发布的商品先进审核队列，审核通过后才出现在货源大厅
-        product.setAuditStatus(0);
-        product.setStatus(1);
-        product.setListedAt(LocalDateTime.now());
-
-        productMapper.insert(product);
-
-        List<ProductImage> rows = new ArrayList<>(images.size());
-        for (int i = 0; i < images.size(); i++) {
-            ProductImage img = new ProductImage();
-            img.setId(IdUtil.next("I"));
-            img.setProductId(product.getId());
-            img.setImageUrl(images.get(i));
-            img.setSortOrder(i);
-            rows.add(img);
+        if (images.isEmpty()) {
+            throw new BusinessException("请至少上传 1 张商品图片");
         }
-        productImageMapper.batchInsert(rows);
+        if (images.size() > MAX_IMAGES) {
+            throw new BusinessException("最多上传 " + MAX_IMAGES + " 张图片");
+        }
 
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("id", product.getId());
-        data.put("name", product.getName());
-        data.put("statusText", "待审核");
-        data.put("listedAt", product.getListedAt().format(DT));
-        return data;
+        target.setName(name);
+        target.setCategory(category);
+        target.setPrice(price);
+        target.setUnit(unit);
+        target.setStock(stock);
+        target.setProductDetail(detail.isEmpty() ? null : detail);
+        return images;
     }
 
     /**
@@ -168,6 +287,8 @@ public class ProductService {
             item.put("unit", p.getUnit());
             item.put("stock", p.getStock());
             item.put("cover", p.getCover());
+            item.put("auditStatus", p.getAuditStatus());
+            item.put("auditRemark", p.getAuditRemark() == null ? "" : p.getAuditRemark());
             item.put("statusText", statusText(p));
             item.put("listedAt", p.getListedAt() == null ? "" : p.getListedAt().format(DT));
             result.add(item);
@@ -394,6 +515,21 @@ public class ProductService {
             throw new BusinessException("单价超出范围");
         }
         return price.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** 宽松解析整数：数字或纯数字字符串都接受，解析不了返回 null 由调用方判断 */
+    private Integer asInt(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number) {
+            return ((Number) raw).intValue();
+        }
+        try {
+            return Integer.valueOf(String.valueOf(raw).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private int parseStock(Object raw) {

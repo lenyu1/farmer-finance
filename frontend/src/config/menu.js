@@ -5,7 +5,8 @@ const ALL = ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN']
 
 export const MENUS = [
   { key: 'home', title: '首页', path: '/', roles: ALL, ready: true },
-  { key: 'product', title: '货源', path: '/products', roles: ALL, ready: false },
+  // 货源不单独开页面，落在首页的商品区，点一下滚过去
+  { key: 'product', title: '货源', path: '/', scrollTo: 'goods', roles: ALL, ready: true },
   { key: 'demand', title: '需求', path: '/demands', roles: ALL, ready: true },
   {
     key: 'finance',

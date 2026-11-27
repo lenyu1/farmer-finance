@@ -23,6 +23,11 @@ public interface ProductMapper {
     List<Product> selectByUserId(@Param("userId") String userId, @Param("limit") int limit);
 
     /**
+     * 编辑商品：更新基本信息，同时把审核状态退回待审核（附带的清空意见在 SQL 里做）
+     */
+    int update(Product product);
+
+    /**
      * 按主键查询，删除前用来校验归属
      */
     Product selectById(@Param("id") String id);

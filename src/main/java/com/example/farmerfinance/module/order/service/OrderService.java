@@ -292,10 +292,10 @@ public class OrderService {
     }
 
     /**
-     * 买家付款：从钱包余额扣款，扣款失败（余额不足）连同状态变更一起回滚
+     * 买家付款：先校验支付密码，再从钱包余额扣款；扣款失败（余额不足）连同状态变更一起回滚
      */
     @Transactional
-    public Map<String, Object> pay(String userId, String orderId) {
+    public Map<String, Object> pay(String userId, String orderId, String payPassword) {
         User me = requireUser(userId);
         Order order = requireOrder(orderId);
         requireBuyer(me, order);
@@ -306,6 +306,9 @@ public class OrderService {
         if (order.getOrderStatus() == null || order.getOrderStatus() != 0) {
             throw new BusinessException("当前状态不能付款");
         }
+        // 支付密码校验放在状态变更之前，密码不对不产生任何副作用
+        walletService.verifyPayPassword(me.getId(), payPassword);
+
         apply(order, 0, 1, 1, null, null);
         // 先推进状态再扣款，扣款抛异常时整个事务回滚，不会出现「付了款没扣钱」
         walletService.deductForOrder(me.getId(), order.getTotalAmount(), order.getId(), goodsBrief(order));

@@ -316,6 +316,26 @@ public class WalletService {
     /* ---------------- 供订单模块调用 ---------------- */
 
     /**
+     * 付款前的支付密码校验
+     *
+     * 没设置过密码的先引导去钱包设置；设置过的必须输入正确，否则不允许扣款。
+     */
+    public void verifyPayPassword(String userId, String input) {
+        Wallet wallet = getOrCreate(userId);
+        String saved = wallet.getPayPassword();
+        if (saved == null || saved.isBlank()) {
+            throw new BusinessException("请先在钱包设置支付密码");
+        }
+        String pwd = text(input);
+        if (pwd.isEmpty()) {
+            throw new BusinessException("请输入支付密码");
+        }
+        if (!pwd.equals(saved)) {
+            throw new BusinessException("支付密码不正确");
+        }
+    }
+
+    /**
      * 订单付款扣款，余额不足直接抛业务异常，由订单事务整体回滚
      */
     @Transactional

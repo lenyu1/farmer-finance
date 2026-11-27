@@ -38,10 +38,13 @@ export function getOrderCounts() {
 }
 
 /**
- * 买家付款（模拟支付）
+ * 买家付款：需要钱包支付密码
+ *
+ * @param {string} id 订单ID
+ * @param {string} payPassword 6 位支付密码
  */
-export function payOrder(id) {
-  return http.put('/api/order/' + id + '/pay')
+export function payOrder(id, payPassword) {
+  return http.put('/api/order/' + id + '/pay', { payPassword })
 }
 
 /**
