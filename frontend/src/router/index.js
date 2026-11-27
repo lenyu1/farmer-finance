@@ -118,6 +118,12 @@ const routes = [
         meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '我的钱包' }
       },
       {
+        path: 'stats',
+        name: 'stats',
+        component: () => import('../views/stats/Stats.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '数据中心' }
+      },
+      {
         path: 'knowledge',
         name: 'knowledge',
         component: () => import('../views/knowledge/KnowledgeList.vue'),

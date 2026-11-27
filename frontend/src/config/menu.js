@@ -32,6 +32,7 @@ export const MENUS = [
   { key: 'order', title: '订单', path: '/orders', roles: ALL, ready: true },
   { key: 'appoint', title: '预约', path: '/appoints', roles: ALL, ready: true },
   { key: 'wallet', title: '钱包', path: '/wallet', roles: ALL, ready: true },
+  { key: 'stats', title: '数据', path: '/stats', roles: ALL, ready: true },
   { key: 'myProduct', title: '我的货源', path: '/my-products', roles: ['FARMER'], ready: true },
   { key: 'admin', title: '管理后台', path: '/admin/products', roles: ['ADMIN'], ready: true }
 ]
