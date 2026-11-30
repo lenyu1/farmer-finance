@@ -1,13 +1,17 @@
 -- =====================================================================
 -- 融销通（农产品融销一体平台）数据库建表脚本
--- 依据：《数据库设计报告（优化版）》第 5 章（15 张表）
+-- 依据：《数据库设计报告（优化版）》第 5 章（17 张表）
 -- 环境：MySQL 8.0   库名：rxt_db
 -- 说明：仅建表结构，不含任何业务数据；不执行 DROP，可重复执行
---       本文件已是最终形态，已包含 02~07、09~11 各次变更的结果
+--       本文件已是最终形态，已包含 02~07、09~14 各次变更的结果
 --       （unit / view_count / product_id / receiver_* / shipped_at /
 --         related_id / intro / location / audit_remark / audited_at /
---         role 枚举 / 各字段注释），全新初始化只需执行本文件 + 08 种子数据；
---       02~11 保留给已存在的旧库做增量升级，新库再执行会报 1060 重复列，可忽略。
+--         需求审核字段 / bank 与 bank_agency 两张表 / finance_apply.bank_id /
+--         role 枚举 / 各字段注释），全新初始化只需执行本文件
+--       + 08_seed_knowledge.sql（专家与知识）
+--       + 15_seed_business_data.sql（银行、需求、融资、预约演示数据）；
+--       02~15 中的 ALTER 类脚本保留给已存在的旧库做增量升级，
+--       新库再执行会报 1060 重复列，可忽略。
 -- =====================================================================
 
 CREATE DATABASE IF NOT EXISTS rxt_db
@@ -237,7 +241,34 @@ CREATE TABLE IF NOT EXISTS `appoint` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='预约表';
 
 -- ---------------------------------------------------------------------
--- 5.11 融资申请表
+-- 5.11 银行表
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `bank` (
+  `id`         VARCHAR(20) NOT NULL COMMENT '银行ID，主键，由系统生成',
+  `bank_name`  VARCHAR(50) NOT NULL COMMENT '银行名称，如 中国农业银行',
+  `created_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_bank_name` (`bank_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='银行表';
+
+-- ---------------------------------------------------------------------
+-- 5.12 银行代理表
+-- 一行 = 一个资金方（agent_id）代理一家银行（bank_id）
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `bank_agency` (
+  `id`         VARCHAR(20) NOT NULL COMMENT '代理关系ID，主键，由系统生成',
+  `agent_id`   VARCHAR(20) NOT NULL COMMENT '代理人ID，对应 user 表资金方 FUNDER',
+  `bank_id`    VARCHAR(20) NOT NULL COMMENT '银行ID，外键指向 bank.id',
+  `created_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '建立代理关系时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_bank_agency_agent_id` (`agent_id`),
+  KEY `idx_bank_agency_bank_id` (`bank_id`),
+  CONSTRAINT `fk_bank_agency_agent_user` FOREIGN KEY (`agent_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_bank_agency_bank` FOREIGN KEY (`bank_id`) REFERENCES `bank` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='银行代理表';
+
+-- ---------------------------------------------------------------------
+-- 5.13 融资申请表
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `finance_apply` (
   `id`              VARCHAR(20)   NOT NULL COMMENT '申请ID',
@@ -249,6 +280,7 @@ CREATE TABLE IF NOT EXISTS `finance_apply` (
   `approved_amount` DECIMAL(12,2) DEFAULT NULL COMMENT '核定金额',
   `term_months`     INT           NOT NULL COMMENT '融资期限，单位月',
   `repay_type`      VARCHAR(20)   NOT NULL COMMENT '等额本息/到期还本/按季付息',
+  `bank_id`         VARCHAR(20)   DEFAULT NULL COMMENT '意向放款银行ID，外键指向 bank.id',
   `audit_status`    TINYINT       NOT NULL DEFAULT 0 COMMENT '0待审核/1审核通过/2审核驳回/3已放款/4已还清',
   `audit_opinion`   VARCHAR(200)  DEFAULT NULL COMMENT '审核意见',
   `created_at`      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '申请时间',
@@ -258,12 +290,14 @@ CREATE TABLE IF NOT EXISTS `finance_apply` (
   KEY `idx_finance_apply_user_id` (`user_id`),
   KEY `idx_finance_apply_audit_status` (`audit_status`),
   KEY `idx_finance_apply_lender_id` (`lender_id`),
+  KEY `idx_finance_apply_bank_id` (`bank_id`),
   CONSTRAINT `fk_finance_apply_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT `fk_finance_apply_lender` FOREIGN KEY (`lender_id`) REFERENCES `user` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT
+  CONSTRAINT `fk_finance_apply_lender` FOREIGN KEY (`lender_id`) REFERENCES `user` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_finance_apply_bank` FOREIGN KEY (`bank_id`) REFERENCES `bank` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='融资申请表';
 
 -- ---------------------------------------------------------------------
--- 5.12 融资记录表
+-- 5.14 融资记录表
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `finance_record` (
   `id`           VARCHAR(20)   NOT NULL COMMENT '记录ID',
@@ -284,7 +318,7 @@ CREATE TABLE IF NOT EXISTS `finance_record` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='融资记录表';
 
 -- ---------------------------------------------------------------------
--- 5.13 评论表（多态关联，不建物理外键）
+-- 5.15 评论表（多态关联，不建物理外键）
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `comment` (
   `id`          VARCHAR(20)  NOT NULL COMMENT '评论ID',
@@ -303,7 +337,7 @@ CREATE TABLE IF NOT EXISTS `comment` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='评论表';
 
 -- ---------------------------------------------------------------------
--- 5.14 商品图片表
+-- 5.16 商品图片表
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `product_image` (
   `id`         VARCHAR(20)  NOT NULL COMMENT '图片ID',
@@ -317,7 +351,7 @@ CREATE TABLE IF NOT EXISTS `product_image` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商品图片表';
 
 -- ---------------------------------------------------------------------
--- 5.15 融资材料表
+-- 5.17 融资材料表
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `finance_material` (
   `id`            VARCHAR(20)  NOT NULL COMMENT '材料ID',

@@ -83,13 +83,18 @@ public class OrderController {
     }
 
     /**
-     * 买家付款（模拟支付）
+     * 买家付款
+     * 入参：{ payPassword } 钱包支付密码，未设置密码会提示先去钱包设置
      */
     @PutMapping("/{id}/pay")
     public Result<Map<String, Object>> pay(
             @PathVariable("id") String id,
+            @RequestBody(required = false) Map<String, Object> body,
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
-        return Result.ok("付款成功", orderService.pay(userId, id));
+        String payPassword = body == null || body.get("payPassword") == null
+                ? null
+                : String.valueOf(body.get("payPassword"));
+        return Result.ok("付款成功", orderService.pay(userId, id, payPassword));
     }
 
     /**

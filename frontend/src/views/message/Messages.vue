@@ -454,6 +454,8 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .pane-empty {
@@ -582,6 +584,8 @@ onUnmounted(() => {
 
 .pane-body {
   flex: 1;
+  /* 关键：不加 min-height:0，消息多了会把输入框顶出卡片（.msg-card 是 overflow:hidden） */
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 14px 18px;

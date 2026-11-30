@@ -77,8 +77,11 @@ function goProfile() {
   router.push('/profile')
 }
 
-function isActive(menu) {  const role = user.value && user.value.role
+function isActive(menu) {
+  const role = user.value && user.value.role
   if (!role || !canAccess(menu, role)) return false
+  // 锚点菜单（如「货源」）永远不让它和首页抢高亮
+  if (menu.scrollTo) return false
   const path = menuPath(menu, role)
   if (!path) return false
   if (path === '/') return route.path === '/'
@@ -102,6 +105,21 @@ function handleClick(menu) {
   }
   if (!menuReady(menu, current.role)) {
     toast('「' + menuTitle(menu, current.role) + '」模块还在开发中', 'info')
+    return
+  }
+  // 锚点菜单：回首页并滚到对应区块（货源 → 首页商品区）
+  if (menu.scrollTo) {
+    const scroll = () => {
+      const el = document.getElementById(menu.scrollTo)
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+    if (route.path !== '/') {
+      router.push('/').then(() => {
+        setTimeout(scroll, 120)
+      })
+    } else {
+      scroll()
+    }
     return
   }
   router.push(target)

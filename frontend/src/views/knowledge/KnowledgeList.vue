@@ -137,7 +137,7 @@
           <p v-else class="rail-empty">还没有阅读数据</p>
         </section>
 
-        <section class="widget">
+        <section id="experts" class="widget">
           <div class="widget-title">
             专家榜
             <small>按文章浏览量</small>
@@ -165,7 +165,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getUser } from '../../utils/auth'
 import { toast } from '../../utils/toast'
 import {
@@ -176,6 +176,7 @@ import {
   getExpertRank
 } from '../../api/knowledge'
 
+const route = useRoute()
 const router = useRouter()
 const user = ref(getUser())
 const isExpert = computed(() => !!user.value && user.value.role === 'EXPERT')
@@ -325,10 +326,17 @@ async function loadSide() {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   user.value = getUser()
   loadPage(1, false)
-  loadSide()
+  await loadSide()
+  // 首页「在线问答」入口带 #experts 进来，滚到专家榜
+  if (route.hash === '#experts') {
+    setTimeout(() => {
+      const el = document.getElementById('experts')
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 80)
+  }
 })
 </script>
 

@@ -33,6 +33,22 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 编辑商品：内容改动后重新走审核，驳回意见与审核时间一并清空 -->
+    <update id="update" parameterType="com.example.farmerfinance.module.product.entity.Product">
+        UPDATE `product`
+        SET name = #{name},
+            category = #{category},
+            price = #{price},
+            unit = #{unit},
+            stock = #{stock},
+            product_detail = #{productDetail},
+            audit_status = 0,
+            audit_remark = NULL,
+            audited_at = NULL,
+            updated_at = NOW()
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
     <select id="selectById" resultType="com.example.farmerfinance.module.product.entity.Product">
         SELECT
         <include refid="baseColumns"/>

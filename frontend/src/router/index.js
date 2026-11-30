@@ -43,6 +43,12 @@ const routes = [
         meta: { roles: ['FARMER'], allowText: '农户', title: '发布货源' }
       },
       {
+        path: 'my-products/:id/edit',
+        name: 'productUpdate',
+        component: () => import('../views/product/ProductEdit.vue'),
+        meta: { roles: ['FARMER'], allowText: '农户', title: '编辑货源' }
+      },
+      {
         path: 'product/:id',
         name: 'productDetail',
         component: () => import('../views/product/ProductDetail.vue'),
@@ -112,6 +118,12 @@ const routes = [
         meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '我的钱包' }
       },
       {
+        path: 'stats',
+        name: 'stats',
+        component: () => import('../views/stats/Stats.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '数据中心' }
+      },
+      {
         path: 'knowledge',
         name: 'knowledge',
         component: () => import('../views/knowledge/KnowledgeList.vue'),
@@ -140,6 +152,33 @@ const routes = [
         name: 'knowledgeEdit',
         component: () => import('../views/knowledge/KnowledgeEdit.vue'),
         meta: { roles: ['EXPERT'], allowText: '农业专家', title: '编辑文章' }
+      },
+      {
+        path: 'appoints',
+        name: 'appoints',
+        component: () => import('../views/appoint/AppointList.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '预约专家'
+        }
+      },
+      {
+        path: 'appoints/new',
+        name: 'appointCreate',
+        component: () => import('../views/appoint/AppointCreate.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '预约专家'
+        }
+      },
+      {
+        path: 'appoints/my',
+        name: 'appointMy',
+        component: () => import('../views/appoint/AppointMy.vue'),
+        meta: {
+          roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'],
+          title: '我的预约'
+        }
       },
       {
         path: 'profile',

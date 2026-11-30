@@ -201,6 +201,7 @@
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getUser, roleName } from '../../utils/auth'
+import { MENUS, menuPath, menuReady } from '../../config/menu'
 import { toast } from '../../utils/toast'
 import { calcText } from '../../config/unit'
 import { listProducts } from '../../api/product'
@@ -223,10 +224,10 @@ const greeting = hour < 11 ? '早上好' : hour < 18 ? '下午好' : '晚上好'
 /* ---------------- 全角色共用入口 ---------------- */
 const PUBLIC_ENTRIES = [
   { mark: '货', title: '货源大厅', desc: '按品类挑当季农产品', scroll: true },
-  { mark: '需', title: '需求大厅', desc: '发布或响应采购需求' },
-  { mark: '融', title: '融资服务', desc: '申请、审核与放款进度' },
+  { mark: '需', title: '需求大厅', desc: '发布或响应采购需求', path: '/demands' },
+  { mark: '融', title: '融资服务', desc: '申请、审核与放款进度', menuKey: 'finance' },
   { mark: '知', title: '农业知识', desc: '种植养殖技术文章', path: '/knowledge' },
-  { mark: '问', title: '在线问答', desc: '向专家提问、答疑解惑' }
+  { mark: '问', title: '在线问答', desc: '向专家提问、答疑解惑', path: '/knowledge#experts' }
 ]
 
 /* ---------------- 货源大厅（真实接口 /api/product） ---------------- */
@@ -416,6 +417,20 @@ const home = computed(() => ROLE_HOME[role.value] || ROLE_HOME.FARMER)
 
 /* ---------------- 交互 ---------------- */
 function handleEntry(entry) {
+  if (entry.menuKey) {
+    const menu = MENUS.find((m) => m.key === entry.menuKey)
+    const target = menu ? menuPath(menu, role.value) : null
+    if (!menu || !target) {
+      toast('「' + entry.title + '」仅对农户与资金方开放', 'info')
+      return
+    }
+    if (!menuReady(menu, role.value)) {
+      toast('「' + entry.title + '」模块还在开发中', 'info')
+      return
+    }
+    router.push(target)
+    return
+  }
   if (entry.path) {
     router.push(entry.path)
     return

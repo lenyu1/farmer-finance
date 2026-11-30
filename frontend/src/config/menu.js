@@ -5,7 +5,8 @@ const ALL = ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN']
 
 export const MENUS = [
   { key: 'home', title: '首页', path: '/', roles: ALL, ready: true },
-  { key: 'product', title: '货源', path: '/products', roles: ALL, ready: false },
+  // 货源不单独开页面，落在首页的商品区，点一下滚过去
+  { key: 'product', title: '货源', path: '/', scrollTo: 'goods', roles: ALL, ready: true },
   { key: 'demand', title: '需求', path: '/demands', roles: ALL, ready: true },
   {
     key: 'finance',
@@ -29,8 +30,9 @@ export const MENUS = [
   { key: 'knowledge', title: '农业知识', path: '/knowledge', roles: ALL, ready: true },
   { key: 'message', title: '消息', path: '/messages', roles: ALL, ready: true },
   { key: 'order', title: '订单', path: '/orders', roles: ALL, ready: true },
-  { key: 'appoint', title: '预约', path: '/appoints', roles: ['FARMER', 'EXPERT', 'ADMIN'], ready: false },
+  { key: 'appoint', title: '预约', path: '/appoints', roles: ALL, ready: true },
   { key: 'wallet', title: '钱包', path: '/wallet', roles: ALL, ready: true },
+  { key: 'stats', title: '数据', path: '/stats', roles: ALL, ready: true },
   { key: 'myProduct', title: '我的货源', path: '/my-products', roles: ['FARMER'], ready: true },
   { key: 'admin', title: '管理后台', path: '/admin/products', roles: ['ADMIN'], ready: true }
 ]
