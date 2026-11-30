@@ -85,7 +85,7 @@ public class DemandController {
     }
 
     /**
-     * 重新打开需求（已关闭 -> 待响应）
+     * 重新打开已关闭的需求
      */
     @PutMapping("/{id}/reopen")
     public Result<Void> reopen(
@@ -93,28 +93,6 @@ public class DemandController {
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
         demandService.reopen(userId, id);
         return Result.ok("已重新打开需求", null);
-    }
-
-    /**
-     * 标记已匹配（待响应 -> 已匹配）
-     */
-    @PutMapping("/{id}/match")
-    public Result<Void> match(
-            @PathVariable("id") String id,
-            @RequestHeader(value = "X-User-Id", required = false) String userId) {
-        demandService.match(userId, id);
-        return Result.ok("已标记为匹配", null);
-    }
-
-    /**
-     * 取消匹配（已匹配 -> 待响应）
-     */
-    @PutMapping("/{id}/unmatch")
-    public Result<Void> unmatch(
-            @PathVariable("id") String id,
-            @RequestHeader(value = "X-User-Id", required = false) String userId) {
-        demandService.unmatch(userId, id);
-        return Result.ok("已取消匹配", null);
     }
 
     /**

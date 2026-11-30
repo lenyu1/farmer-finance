@@ -67,16 +67,6 @@
           <button
             v-if="d.status === 0"
             class="act act-ghost"
-            @click="onMatch(d)"
-          >标记已匹配</button>
-          <button
-            v-if="d.status === 1"
-            class="act act-ghost"
-            @click="onUnmatch(d)"
-          >取消匹配</button>
-          <button
-            v-if="d.status === 0 || d.status === 1"
-            class="act act-ghost"
             @click="onClose(d)"
           >关闭</button>
           <button
@@ -97,15 +87,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from '../../utils/toast'
-import {
-  listDemands,
-  listMyDemands,
-  closeDemand,
-  reopenDemand,
-  matchDemand,
-  unmatchDemand,
-  removeDemand
-} from '../../api/demand'
+import { listDemands, listMyDemands, closeDemand, reopenDemand, removeDemand } from '../../api/demand'
 
 const router = useRouter()
 const cats = ['全部', '粮食', '蔬菜', '水果', '禽畜', '水产']
@@ -165,26 +147,6 @@ async function onReopen(d) {
   try {
     await reopenDemand(d.id)
     toast('已重新打开需求', 'success')
-    load()
-  } catch (e) {
-    toast(e.message || '操作失败', 'error')
-  }
-}
-
-async function onMatch(d) {
-  try {
-    await matchDemand(d.id)
-    toast('已标记为匹配', 'success')
-    load()
-  } catch (e) {
-    toast(e.message || '操作失败', 'error')
-  }
-}
-
-async function onUnmatch(d) {
-  try {
-    await unmatchDemand(d.id)
-    toast('已取消匹配', 'success')
     load()
   } catch (e) {
     toast(e.message || '操作失败', 'error')

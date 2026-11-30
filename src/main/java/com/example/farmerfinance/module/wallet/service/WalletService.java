@@ -376,6 +376,37 @@ public class WalletService {
         writeBill(sellerId, "入账", value, after, "ORDER", orderId, remark);
     }
 
+    /* ---------------- 供融资模块调用 ---------------- */
+
+    /**
+     * 融资放款：农户钱包入账 + 写一条 LOAN 入账流水
+     */
+    @Transactional
+    public void creditLoan(String farmerId, BigDecimal amount, String applyId, String remark) {
+        BigDecimal value = scale(nz(amount));
+        Wallet wallet = lockWallet(farmerId);
+        BigDecimal after = nz(wallet.getBalance()).add(value);
+        walletMapper.addBalance(farmerId, value);
+        writeBill(farmerId, "入账", value, after, "LOAN", applyId, remark);
+    }
+
+    /**
+     * 融资放款：资金方钱包扣款 + 写一条 LOAN 出账流水，余额不足抛业务异常
+     */
+    @Transactional
+    public void deductForLoan(String funderId, BigDecimal amount, String applyId, String remark) {
+        BigDecimal value = scale(nz(amount));
+        Wallet wallet = lockWallet(funderId);
+        BigDecimal balance = nz(wallet.getBalance());
+        if (balance.compareTo(value) < 0) {
+            throw new BusinessException("钱包余额不足（当前 " + money(balance) + " 元），请先充值再放款");
+        }
+        if (walletMapper.deductBalance(funderId, value) == 0) {
+            throw new BusinessException("钱包余额不足，请刷新后重试");
+        }
+        writeBill(funderId, "出账", value, balance.subtract(value), "LOAN", applyId, remark);
+    }
+
     /**
      * 当前余额，付款成功后回给前端做提示
      */
