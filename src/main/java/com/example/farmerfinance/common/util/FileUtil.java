@@ -51,7 +51,8 @@ public final class FileUtil {
         String month = String.format("%02d", today.getMonthValue());
         String fileName = IdUtil.next("I") + ".jpg";
 
-        Path dir = Paths.get(uploadRoot, "product", userId, year, month);
+        Path dir = Paths.get(uploadRoot).toAbsolutePath().normalize()
+                .resolve("product").resolve(userId).resolve(year).resolve(month);
         Files.createDirectories(dir);
 
         writeCompressed(source, dir.resolve(fileName).toFile());

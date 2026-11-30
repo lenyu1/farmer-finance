@@ -21,8 +21,9 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        // 转成 file:///D:/... 形式，Windows 与 Linux 都能正确解析
-        String location = Paths.get(uploadRoot).toUri().toString();
+        // 转成 file:///... 形式，Windows 与 Linux 都能正确解析
+        // uploadRoot 可能是相对路径（如 upload），先转绝对路径再取 URI，避免静态资源映射失效
+        String location = Paths.get(uploadRoot).toAbsolutePath().normalize().toUri().toString();
         if (!location.endsWith("/")) {
             location = location + "/";
         }
