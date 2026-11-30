@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    数据看板聚合查询。
+    口径约定：
+      - 成交金额 = 已付款且未取消的订单金额（order_status IN 1,2,3）
+      - 销量 = 上述订单的数量之和
+      - 放款额 = finance_record 的 amount 之和
+-->
+<mapper namespace="com.example.farmerfinance.module.stats.mapper.StatsMapper">
+
+    <!-- ==================== 平台总览 ==================== -->
+
+    <select id="platformOverview" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM `user`)                                 AS totalUser,
+            (SELECT COUNT(*) FROM `product` WHERE audit_status = 1 AND status = 1) AS onlineProduct,
+            (SELECT COUNT(*) FROM `order`)                                AS totalOrder,
+            (SELECT COALESCE(SUM(total_amount), 0) FROM `order` WHERE order_status IN (1, 2, 3)) AS totalAmount,
+            (SELECT COALESCE(SUM(amount), 0) FROM `finance_record`)       AS totalLoan
+    </select>
+
+    <select id="roleDistribution" resultType="map">
+        SELECT role AS role, COUNT(*) AS cnt FROM `user` GROUP BY role
+    </select>
+
+    <select id="userGrowth" resultType="map">
+        SELECT DATE(created_at) AS day, COUNT(*) AS cnt
+        FROM `user`
+        WHERE created_at &gt;= #{start}
+        GROUP BY DATE(created_at)
+        ORDER BY day
+    </select>
+
+    <!-- ==================== 农户 ==================== -->
+
+    <select id="farmerOverview" resultType="map">
+        SELECT
+            (SELECT COALESCE(SUM(`count`), 0) FROM `order`
+              WHERE seller_id = #{userId} AND order_status IN (1, 2, 3))      AS totalSales,
+            (SELECT COALESCE(SUM(total_amount), 0) FROM `order`
+              WHERE seller_id = #{userId} AND order_status IN (1, 2, 3))      AS totalAmount,
+            (SELECT COUNT(*) FROM `product`
+              WHERE user_id = #{userId} AND audit_status = 1 AND status = 1)  AS onlineProduct,
+            (SELECT COUNT(*) FROM `order`
+              WHERE seller_id = #{userId} AND order_status = 1)               AS pendingShip,
+            (SELECT COALESCE(SUM(view_count), 0) FROM `product`
+              WHERE user_id = #{userId})                                      AS totalView
+    </select>
+
+    <!-- ==================== 投资方 ==================== -->
+
+    <select id="investorOverview" resultType="map">
+        SELECT
+            (SELECT COALESCE(SUM(total_amount), 0) FROM `order`
+              WHERE buyer_id = #{userId} AND order_status IN (1, 2, 3))      AS totalAmount,
+            (SELECT COUNT(*) FROM `order`
+              WHERE buyer_id = #{userId} AND order_status IN (1, 2, 3))      AS totalOrder,
+            (SELECT COUNT(*) FROM `demand`
+              WHERE user_id = #{userId})                                      AS totalDemand,
+            (SELECT COUNT(*) FROM `order`
+              WHERE buyer_id = #{userId} AND order_status = 2)               AS pendingReceive
+    </select>
+
+    <!-- ==================== 资金方 ==================== -->
+
+    <select id="funderOverview" resultType="map">
+        SELECT
+            (SELECT COALESCE(SUM(amount), 0) FROM `finance_record`
+              WHERE investor_id = #{userId})                                  AS totalLoan,
+            (SELECT COUNT(*) FROM `finance_record`
+              WHERE investor_id = #{userId})                                  AS loanCount,
+            (SELECT COUNT(*) FROM `finance_apply`
+              WHERE audit_status = 0)                                         AS pendingApply,
+            (SELECT COALESCE(SUM(repay_amount), 0) FROM `finance_record`
+              WHERE investor_id = #{userId})                                  AS totalRepay
+    </select>
+
+    <!-- ==================== 管理员待办 ==================== -->
+
+    <select id="adminTodo" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM `product` WHERE audit_status = 0)  AS pendingProduct,
+            (SELECT COUNT(*) FROM `demand` WHERE audit_status = 0)   AS pendingDemand,
+            (SELECT COUNT(*) FROM `finance_apply` WHERE audit_status = 0) AS pendingFinance
+    </select>
+
+    <!-- ==================== 专家 ==================== -->
+
+    <select id="expertOverview" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM `agc_knowledge`
+              WHERE user_id = #{userId} AND status = 1)              AS articleCount,
+            (SELECT COALESCE(SUM(view_count), 0) FROM `agc_knowledge`
+              WHERE user_id = #{userId})                              AS totalView,
+            (SELECT COUNT(*) FROM `appoint`
+              WHERE expert_id = #{userId} AND status = 0)            AS pendingAppoint
+    </select>
+
+    <!-- ==================== 成交趋势（按角色口径） ==================== -->
+
+    <select id="salesTrend" resultType="map">
+        SELECT DATE(o.created_at) AS day,
+               COALESCE(SUM(o.total_amount), 0) AS amount,
+               COUNT(*) AS cnt
+        FROM `order` o
+        <where>
+            AND o.order_status IN (1, 2, 3)
+            AND o.created_at &gt;= #{start}
+            <if test="role == 'FARMER'">
+                AND o.seller_id = #{userId}
+            </if>
+            <if test="role == 'INVESTOR'">
+                AND o.buyer_id = #{userId}
+            </if>
+        </where>
+        GROUP BY DATE(o.created_at)
+        ORDER BY day
+    </select>
+
+    <!-- ==================== 品类销量占比（按角色口径） ==================== -->
+
+    <select id="categorySales" resultType="map">
+        SELECT COALESCE(p.category, '其他') AS category, COUNT(*) AS cnt
+        FROM `order` o
+        LEFT JOIN `product` p ON p.id = o.product_id
+        <where>
+            AND o.order_status IN (1, 2, 3)
+            <if test="role == 'FARMER'">
+                AND o.seller_id = #{userId}
+            </if>
+            <if test="role == 'INVESTOR'">
+                AND o.buyer_id = #{userId}
+            </if>
+        </where>
+        GROUP BY p.category
+        ORDER BY cnt DESC
+    </select>
+
+    <!-- ==================== 商品销量排行（按角色口径） ==================== -->
+
+    <select id="productRank" resultType="map">
+        SELECT o.product_name AS name,
+               COALESCE(p.category, '其他') AS category,
+               SUM(o.`count`) AS cnt,
+               COALESCE(SUM(o.total_amount), 0) AS amount
+        FROM `order` o
+        LEFT JOIN `product` p ON p.id = o.product_id
+        <where>
+            AND o.order_status IN (1, 2, 3)
+            <if test="role == 'FARMER'">
+                AND o.seller_id = #{userId}
+            </if>
+            <if test="role == 'INVESTOR'">
+                AND o.buyer_id = #{userId}
+            </if>
+        </where>
+        GROUP BY o.product_name, p.category
+        ORDER BY cnt DESC, amount DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- ==================== 库存预警 ==================== -->
+
+    <select id="lowStock" resultType="map">
+        SELECT name, category, unit, stock
+        FROM `product`
+        WHERE user_id = #{userId}
+          AND audit_status = 1
+          AND status = 1
+          AND stock &lt;= #{threshold}
+        ORDER BY stock ASC, listed_at DESC
+    </select>
+
+    <!-- ==================== 融资状态分布（按角色口径） ==================== -->
+
+    <select id="financeStatus" resultType="map">
+        SELECT audit_status AS status, COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS amount
+        FROM `finance_apply`
+        <where>
+            <if test="role == 'FARMER'">
+                user_id = #{userId}
+            </if>
+        </where>
+        GROUP BY audit_status
+        ORDER BY audit_status
+    </select>
+
+</mapper>
