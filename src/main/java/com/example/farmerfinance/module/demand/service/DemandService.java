@@ -118,10 +118,10 @@ public class DemandService {
     }
 
     /**
-     * 需求大厅：所有登录用户都能看
+     * 需求大厅：所有登录用户都能看；已关闭的需求只有发布人本人和管理员能看到
      */
     public List<Map<String, Object>> listHall(String userId, String category, Integer status, String keyword) {
-        requireUser(userId);
+        User viewer = requireUser(userId);
 
         String cat = text(category);
         if (!cat.isEmpty() && !"全部".equals(cat) && !CATEGORIES.contains(cat)) {
@@ -135,10 +135,13 @@ public class DemandService {
             throw new BusinessException("搜索关键词最多 30 个字");
         }
 
+        boolean isAdmin = "ADMIN".equals(viewer.getRole());
         List<Demand> list = demandMapper.selectHall(
                 "全部".equals(cat) ? null : cat,
                 status,
                 kw.isEmpty() ? null : kw,
+                viewer.getId(),
+                isAdmin,
                 HALL_LIMIT);
 
         List<Map<String, Object>> result = new ArrayList<>(list.size());
@@ -180,6 +183,11 @@ public class DemandService {
         if (!approved && !privileged) {
             throw new BusinessException("该需求审核中或未通过");
         }
+        // 已关闭的需求只有发布人本人和管理员能看到（大厅隐藏，详情也不允许直连访问）
+        boolean closed = d.getStatus() != null && d.getStatus() == 2;
+        if (closed && !privileged) {
+            throw new BusinessException("该需求已关闭");
+        }
 
         Map<String, Object> data = toItem(d);
         data.put("content", d.getContent() == null ? "" : d.getContent());
@@ -190,15 +198,51 @@ public class DemandService {
     }
 
     /**
-     * 关闭需求：只有发布人本人、且仍处于待响应状态才能关
+     * 关闭需求：发布人本人，待响应(0) / 已匹配(1) 都能关闭，已关闭(2) 不能再关
      */
     public void close(String userId, String id) {
         User user = requireUser(userId);
         Demand d = requireOwn(user.getId(), id);
-        if (d.getStatus() == null || d.getStatus() != 0) {
-            throw new BusinessException("只有待响应的需求才能关闭");
+        if (d.getStatus() != null && d.getStatus() == 2) {
+            throw new BusinessException("该需求已关闭");
         }
         demandMapper.updateStatus(d.getId(), 2);
+    }
+
+    /**
+     * 重新打开：已关闭(2) 的需求回到待响应(0)
+     */
+    public void reopen(String userId, String id) {
+        User user = requireUser(userId);
+        Demand d = requireOwn(user.getId(), id);
+        if (d.getStatus() == null || d.getStatus() != 2) {
+            throw new BusinessException("只有已关闭的需求才能重新打开");
+        }
+        demandMapper.updateStatus(d.getId(), 0);
+    }
+
+    /**
+     * 标记已匹配：待响应(0) -> 已匹配(1)
+     */
+    public void match(String userId, String id) {
+        User user = requireUser(userId);
+        Demand d = requireOwn(user.getId(), id);
+        if (d.getStatus() == null || d.getStatus() != 0) {
+            throw new BusinessException("只有待响应的需求才能标记为已匹配");
+        }
+        demandMapper.updateStatus(d.getId(), 1);
+    }
+
+    /**
+     * 取消匹配：已匹配(1) -> 待响应(0)
+     */
+    public void unmatch(String userId, String id) {
+        User user = requireUser(userId);
+        Demand d = requireOwn(user.getId(), id);
+        if (d.getStatus() == null || d.getStatus() != 1) {
+            throw new BusinessException("只有已匹配的需求才能取消匹配");
+        }
+        demandMapper.updateStatus(d.getId(), 0);
     }
 
     /**

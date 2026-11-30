@@ -25,10 +25,15 @@ public interface DemandMapper {
 
     /**
      * 需求大厅：按品类 / 状态 / 关键词筛选，按发布时间倒序
+     *
+     * 已关闭(status=2)的需求只有发布人本人和管理员能看到，
+     * viewerId 为当前登录用户，isAdmin 标记是否管理员。
      */
     List<Demand> selectHall(@Param("category") String category,
                             @Param("status") Integer status,
                             @Param("keyword") String keyword,
+                            @Param("viewerId") String viewerId,
+                            @Param("isAdmin") boolean isAdmin,
                             @Param("limit") int limit);
 
     /**

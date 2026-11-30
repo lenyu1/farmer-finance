@@ -29,7 +29,8 @@
         LIMIT 1
     </select>
 
-    <!-- 需求大厅：只出审核通过的，品类 / 状态 / 关键词筛选，按发布时间倒序 -->
+    <!-- 需求大厅：只出审核通过的，品类 / 状态 / 关键词筛选，按发布时间倒序
+         已关闭(status=2)的需求仅发布人本人与管理员可见 -->
     <select id="selectHall" resultType="com.example.farmerfinance.module.demand.entity.Demand">
         SELECT
         <include refid="baseColumns"/>,
@@ -38,6 +39,9 @@
         LEFT JOIN `user` u ON u.id = d.user_id
         <where>
             d.audit_status = 1
+            <if test="!isAdmin">
+                AND (d.status IS NULL OR d.status &lt;&gt; 2 OR d.user_id = #{viewerId})
+            </if>
             <if test="category != null and category != ''">
                 AND d.category = #{category}
             </if>
