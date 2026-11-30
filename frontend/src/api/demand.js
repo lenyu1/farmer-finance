@@ -40,10 +40,24 @@ export function closeDemand(id) {
 }
 
 /**
- * 重新打开已关闭的需求
+ * 重新打开需求（已关闭 -> 待响应）
  */
 export function reopenDemand(id) {
   return http.put('/api/demand/' + id + '/reopen')
+}
+
+/**
+ * 标记已匹配（待响应 -> 已匹配）
+ */
+export function matchDemand(id) {
+  return http.put('/api/demand/' + id + '/match')
+}
+
+/**
+ * 取消匹配（已匹配 -> 待响应）
+ */
+export function unmatchDemand(id) {
+  return http.put('/api/demand/' + id + '/unmatch')
 }
 
 /**
