@@ -45,7 +45,7 @@ export function markConversationRead(peerId) {
  * @param {string} peerId 对话对象用户ID
  */
 export function deleteThread(peerId) {
-  return http.delete('/api/message/thread', { params: { peerId } })
+  return http.delete('/api/message/thread', { peerId })
 }
 
 /**

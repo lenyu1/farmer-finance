@@ -155,7 +155,7 @@
             确定删除与「{{ deleteTarget.peerName }}」的聊天记录吗？删除后仅你这边不可见，对方不受影响。
           </p>
           <div class="del-actions">
-            <button class="del-btn cancel" @click="closeDelete">取消</button>
+            <button class="del-btn cancel" :disabled="deleting" @click="closeDelete">取消</button>
             <button class="del-btn confirm" :disabled="deleting" @click="confirmDelete">
               {{ deleting ? '删除中…' : '确认删除' }}
             </button>
@@ -264,18 +264,21 @@ function askDeleteThread(conv) {
 }
 
 function closeDelete() {
+  // 删除请求进行中不允许关闭，避免请求已发出、弹窗却被取消掉的状态错乱
+  if (deleting.value) return
   deleteTarget.value = null
-  deleting.value = false
 }
 
 async function confirmDelete() {
   if (!deleteTarget.value || deleting.value) return
+  // 先把 peerId 固定下来：请求期间即使弹窗状态变化，也不会读到 null
+  const peerId = deleteTarget.value.peerId
   deleting.value = true
   try {
-    await deleteThread(deleteTarget.value.peerId)
+    await deleteThread(peerId)
     toast('已删除会话')
     // 如果删的是当前打开的会话，关闭对话区
-    if (activeId.value === deleteTarget.value.peerId) {
+    if (activeId.value === peerId) {
       activeId.value = ''
       messages.value = []
       peerName.value = ''
@@ -284,11 +287,12 @@ async function confirmDelete() {
       deleteMode.value = false
     }
     // 同步移除置顶标记
-    const pi = pinnedIds.value.indexOf(deleteTarget.value.peerId)
+    const pi = pinnedIds.value.indexOf(peerId)
     if (pi > -1) {
       pinnedIds.value.splice(pi, 1)
       savePinned()
     }
+    deleting.value = false
     closeDelete()
     await loadConversations(true)
     refreshUnread()
@@ -1105,6 +1109,11 @@ onUnmounted(() => {
 .del-btn.cancel:hover {
   color: var(--accent);
   border-color: var(--accent);
+}
+
+.del-btn.cancel:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .del-btn.confirm {
