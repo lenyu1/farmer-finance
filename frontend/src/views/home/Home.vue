@@ -192,10 +192,14 @@
         </div>
 
         <div class="widget">
-          <div class="widget-title">平台公告</div>
-          <ul class="notice-list">
-            <li v-for="n in notices" :key="n">{{ n }}</li>
+          <div class="widget-title">
+            平台公告
+            <small @click="goAnnouncements">更多 →</small>
+          </div>
+          <ul v-if="announcements.length" class="notice-list">
+            <li v-for="n in announcements" :key="n.id" @click="goAnnouncements">{{ n.title }}</li>
           </ul>
+          <p v-else class="empty">暂无公告</p>
         </div>
       </aside>
     </div>
@@ -236,6 +240,7 @@ import { listCart } from '../../api/cart'
 import { getOrderCounts } from '../../api/order'
 import { getWallet } from '../../api/wallet'
 import { getHomeTodos } from '../../api/home'
+import { listAnnouncements } from '../../api/announcement'
 import { isHideRecharge } from '../../utils/walletPref'
 
 const router = useRouter()
@@ -416,11 +421,21 @@ function goAllOrders() {
 }
 
 /* ---------------- 各角色引导语与待办 ---------------- */
-const notices = [
-  '融资申请需上传土地承包合同与近半年银行流水',
-  '商品发布后需平台审核通过才会在货源大厅展示',
-  '线下预约确认后请按时到场，爽约将影响信用记录'
-]
+/* 平台公告：后端只回「显示中」的公告，主页最多展示前 3 条 */
+const announcements = ref([])
+
+async function loadAnnouncements() {
+  try {
+    const data = await listAnnouncements()
+    announcements.value = (data || []).slice(0, 3)
+  } catch (e) {
+    announcements.value = []
+  }
+}
+
+function goAnnouncements() {
+  router.push('/announcements')
+}
 
 const ROLE_HOME = {
   FARMER: {
@@ -511,6 +526,7 @@ onMounted(() => {
   loadOrderCounts()
   loadWallet()
   loadTodos()
+  loadAnnouncements()
 })
 </script>
 
