@@ -255,6 +255,53 @@ public class MessageService {
     }
 
     /**
+     * 删除会话（单边软删除）：只把「我」这一边的聊天记录隐藏，对方不受影响。
+     *
+     * @param peerId 对话对象用户ID
+     */
+    public Map<String, Object> deleteThread(String userId, String peerId) {
+        User me = requireUser(userId);
+        String target = text(peerId);
+        if (target.isEmpty()) {
+            throw new BusinessException("请选择要删除的会话");
+        }
+        if (target.equals(me.getId())) {
+            throw new BusinessException("不能删除和自己的会话");
+        }
+
+        int a = messageMapper.deleteByUser(me.getId(), target);
+        int b = messageMapper.deleteByUserReceiver(me.getId(), target);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("deleted", a + b);
+        data.put("totalUnread", messageMapper.countUnread(me.getId()));
+        return data;
+    }
+
+    /**
+     * 删除单条消息（单边软删除）：只删「我」这一视角，对方不受影响。
+     *
+     * @param messageId 消息ID
+     */
+    public Map<String, Object> deleteMessage(String userId, String messageId) {
+        User me = requireUser(userId);
+        String mid = text(messageId);
+        if (mid.isEmpty()) {
+            throw new BusinessException("请选择要删除的消息");
+        }
+
+        int updated = messageMapper.deleteMessageById(me.getId(), mid);
+        if (updated == 0) {
+            throw new BusinessException("消息不存在或无权删除");
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("deleted", updated);
+        data.put("totalUnread", messageMapper.countUnread(me.getId()));
+        return data;
+    }
+
+    /**
      * 未读总数，导航栏角标用
      *
      * 这个接口不抛「请先登录」——角标是静默查询，没登录就直接返回 0，

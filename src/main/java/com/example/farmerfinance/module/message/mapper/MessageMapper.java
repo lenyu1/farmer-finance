@@ -74,4 +74,23 @@ public interface MessageMapper {
      * 把某个会话里对方发给我的消息全部标记已读
      */
     int markRead(@Param("userId") String userId, @Param("peerId") String peerId);
+
+    /**
+     * 单边软删除：把「我」这一边与 peerId 之间的消息标记为已删（只影响我自己的视角）。
+     * 我是 sender 就标 deleted_by_sender=1，我是 receiver 就标 deleted_by_receiver=1。
+     * 返回受影响行数。
+     */
+    int deleteByUser(@Param("userId") String userId, @Param("peerId") String peerId);
+
+    /**
+     * 同上，处理「我是接收方」的那一半消息（标记 deleted_by_receiver=1）。
+     */
+    int deleteByUserReceiver(@Param("userId") String userId, @Param("peerId") String peerId);
+
+    /**
+     * 单边软删除单条消息：只删「我」这一视角。
+     * 消息属于我（我是 sender）就标 deleted_by_sender=1，否则（我是 receiver）标 deleted_by_receiver=1。
+     * 返回受影响行数（0 表示这条消息不存在或不属于我，无权删除）。
+     */
+    int deleteMessageById(@Param("userId") String userId, @Param("messageId") String messageId);
 }
