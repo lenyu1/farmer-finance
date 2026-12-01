@@ -69,3 +69,41 @@ export async function deleteImage(url) {
     return false
   }
 }
+
+/**
+ * 上传融资材料文档（doc/docx/pdf/xls/xlsx/txt/图片）
+ *
+ * @param {File} file 浏览器 File 对象
+ * @returns {Promise<{url: string, name: string, size: number}>}
+ */
+export async function uploadDoc(file) {
+  const form = new FormData()
+  form.append('file', file)
+
+  const user = getUser()
+  const headers = {}
+  if (user && user.id) headers['X-User-Id'] = user.id
+
+  let res
+  try {
+    res = await fetch('/api/upload/doc', { method: 'POST', headers, body: form })
+  } catch (e) {
+    throw new Error('无法连接后端服务，请确认 8080 端口已启动')
+  }
+
+  if (!res.ok) {
+    throw new Error('上传失败（HTTP ' + res.status + '）')
+  }
+
+  let json
+  try {
+    json = await res.json()
+  } catch (e) {
+    throw new Error('返回内容不是合法 JSON')
+  }
+
+  if (json.code !== 200) {
+    throw new Error(json.message || '上传失败')
+  }
+  return json.data
+}

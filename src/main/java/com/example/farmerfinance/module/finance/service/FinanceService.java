@@ -1,21 +1,26 @@
 package com.example.farmerfinance.module.finance.service;
 
 import com.example.farmerfinance.common.exception.BusinessException;
+import com.example.farmerfinance.common.util.FileUtil;
 import com.example.farmerfinance.common.util.IdUtil;
 import com.example.farmerfinance.module.finance.entity.Bank;
 import com.example.farmerfinance.module.finance.entity.BankAgency;
 import com.example.farmerfinance.module.finance.entity.FinanceApply;
+import com.example.farmerfinance.module.finance.entity.FinanceMaterial;
 import com.example.farmerfinance.module.finance.entity.FinanceRecord;
 import com.example.farmerfinance.module.finance.mapper.BankAgencyMapper;
 import com.example.farmerfinance.module.finance.mapper.BankMapper;
 import com.example.farmerfinance.module.finance.mapper.FinanceApplyMapper;
+import com.example.farmerfinance.module.finance.mapper.FinanceMaterialMapper;
 import com.example.farmerfinance.module.finance.mapper.FinanceRecordMapper;
 import com.example.farmerfinance.module.user.entity.User;
 import com.example.farmerfinance.module.user.mapper.UserMapper;
 import com.example.farmerfinance.module.wallet.service.WalletService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
@@ -43,8 +48,13 @@ public class FinanceService {
 
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
+    /** 上传根目录，取自 app.upload-path，提交时把材料从 tmp 移到 finance_resources */
+    @Value("${app.upload-path}")
+    private String uploadRoot;
+
     private final FinanceApplyMapper applyMapper;
     private final FinanceRecordMapper recordMapper;
+    private final FinanceMaterialMapper materialMapper;
     private final BankMapper bankMapper;
     private final BankAgencyMapper agencyMapper;
     private final UserMapper userMapper;
@@ -52,12 +62,14 @@ public class FinanceService {
 
     public FinanceService(FinanceApplyMapper applyMapper,
                           FinanceRecordMapper recordMapper,
+                          FinanceMaterialMapper materialMapper,
                           BankMapper bankMapper,
                           BankAgencyMapper agencyMapper,
                           UserMapper userMapper,
                           WalletService walletService) {
         this.applyMapper = applyMapper;
         this.recordMapper = recordMapper;
+        this.materialMapper = materialMapper;
         this.bankMapper = bankMapper;
         this.agencyMapper = agencyMapper;
         this.userMapper = userMapper;
@@ -184,6 +196,7 @@ public class FinanceService {
         apply.setCreatedAt(now);
         apply.setUpdatedAt(now);
         applyMapper.insert(apply);
+        saveMaterials(apply.getId(), me.getId(), body.get("materials"));
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", apply.getId());
@@ -279,6 +292,21 @@ public class FinanceService {
         data.put("purpose", a.getPurpose() == null ? "" : a.getPurpose());
         data.put("auditOpinion", a.getAuditOpinion() == null ? "" : a.getAuditOpinion());
         data.put("applyNo", a.getApplyNo());
+        data.put("materials", materialsOf(a.getId()));
+        return data;
+    }
+
+    /**
+     * 农户「我的申请」详情：只允许看自己名下的申请，带材料列表
+     */
+    public Map<String, Object> myDetail(String userId, String id) {
+        User me = requireFarmer(userId);
+        FinanceApply a = requireApply(id);
+        if (!me.getId().equals(a.getUserId())) {
+            throw new BusinessException("无权查看他人的申请");
+        }
+        Map<String, Object> data = toItem(a);
+        data.put("materials", materialsOf(a.getId()));
         return data;
     }
 
@@ -466,6 +494,65 @@ public class FinanceService {
         item.put("publisherName", a.getPublisherName() == null ? "平台用户" : a.getPublisherName());
         item.put("createdAt", a.getCreatedAt() == null ? "" : a.getCreatedAt().format(DT));
         return item;
+    }
+
+    /** 保存融资材料：入参 materials 形如 [ {name, url}, ... ]，url 为上传接口返回的 /upload/tmp/ 临时路径；
+     *  提交时把文件从 tmp 正式移到 finance_resources，再落库，中途放弃提交不会污染正式目录。 */
+    private void saveMaterials(String applyId, String userId, Object raw) {
+        if (raw == null) {
+            return;
+        }
+        if (!(raw instanceof List)) {
+            throw new BusinessException("材料格式不合法");
+        }
+        List<?> list = (List<?>) raw;
+        if (list.size() > 10) {
+            throw new BusinessException("材料最多上传 10 个");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        for (Object o : list) {
+            if (!(o instanceof Map)) {
+                continue;
+            }
+            Map<?, ?> m = (Map<?, ?>) o;
+            String name = text(m.get("name"));
+            String url = text(m.get("url"));
+            if (name.isEmpty() || url.isEmpty()) {
+                continue;
+            }
+            if (!url.startsWith("/upload/tmp/")) {
+                throw new BusinessException("材料路径不合法");
+            }
+
+            String finalUrl;
+            try {
+                finalUrl = FileUtil.promoteDoc(url, userId, uploadRoot);
+            } catch (IOException e) {
+                throw new BusinessException("材料文件保存失败，请稍后重试");
+            }
+
+            FinanceMaterial fm = new FinanceMaterial();
+            fm.setId(IdUtil.next("FM"));
+            fm.setApplyId(applyId);
+            fm.setMaterialName(name.length() > 100 ? name.substring(0, 100) : name);
+            fm.setFilePath(finalUrl);
+            fm.setCreatedAt(now);
+            materialMapper.insert(fm);
+        }
+    }
+
+    /** 某申请下的材料列表，转成 { id, name, url, createdAt } */
+    private List<Map<String, Object>> materialsOf(String applyId) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (FinanceMaterial m : materialMapper.selectByApplyId(applyId)) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", m.getId());
+            item.put("name", m.getMaterialName());
+            item.put("url", m.getFilePath());
+            item.put("createdAt", m.getCreatedAt() == null ? "" : m.getCreatedAt().format(DT));
+            result.add(item);
+        }
+        return result;
     }
 
     private String auditStatusText(Integer status) {

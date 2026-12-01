@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.Iterator;
 
@@ -58,6 +59,68 @@ public final class FileUtil {
         writeCompressed(source, dir.resolve(fileName).toFile());
 
         return "/upload/product/" + userId + "/" + year + "/" + month + "/" + fileName;
+    }
+
+    /**
+     * 融资材料文档先存到临时目录（doc/pdf/xls 等，原样落盘，不做压缩）。
+     *
+     * 提交融资申请前，文件只放在 tmp 下；提交时才由 promoteDoc 正式移到
+     * finance_resources 目录，这样农户中途放弃提交不会污染正式目录。
+     *
+     * @param source     已落盘的临时文件
+     * @param userId     上传人ID，作为一级目录
+     * @param uploadRoot 上传根目录，取自 app.upload-path
+     * @param ext        原始扩展名（不含点），如 docx
+     * @return 临时相对路径，如 /upload/tmp/U261201114647500/2026/12/DOC261201114647500.docx
+     */
+    public static String saveDocTemp(File source, String userId, String uploadRoot, String ext) throws IOException {
+        LocalDate today = LocalDate.now();
+        String year = String.valueOf(today.getYear());
+        String month = String.format("%02d", today.getMonthValue());
+        String fileName = IdUtil.next("DOC") + "." + ext;
+
+        Path dir = Paths.get(uploadRoot).toAbsolutePath().normalize()
+                .resolve("tmp").resolve(userId).resolve(year).resolve(month);
+        Files.createDirectories(dir);
+
+        Files.copy(source.toPath(), dir.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
+
+        return "/upload/tmp/" + userId + "/" + year + "/" + month + "/" + fileName;
+    }
+
+    /**
+     * 提交融资申请后，把临时文档从 tmp 正式移到 finance_resources 目录。
+     * 路径必须是自己 tmp 目录下的文件，且最终仍落在上传根目录内，防止越权或路径穿越。
+     *
+     * @param tempUrl    上传接口返回的临时路径，如 /upload/tmp/U.../2026/12/DOC....docx
+     * @param userId     提交人ID
+     * @param uploadRoot 上传根目录，取自 app.upload-path
+     * @return 正式相对路径，如 /upload/finance_resources/U.../2026/12/DOC....docx
+     */
+    public static String promoteDoc(String tempUrl, String userId, String uploadRoot) throws IOException {
+        String prefix = "/upload/tmp/" + userId + "/";
+        if (tempUrl == null || !tempUrl.startsWith(prefix)) {
+            throw new BusinessException("材料路径不合法");
+        }
+        String rest = tempUrl.substring(prefix.length());
+        if (rest.isEmpty() || rest.contains("..") || !rest.matches("^[A-Za-z0-9._/-]+$")) {
+            throw new BusinessException("材料路径不合法");
+        }
+
+        Path root = Paths.get(uploadRoot).toAbsolutePath().normalize();
+        Path src = root.resolve("tmp").resolve(userId).resolve(rest).normalize();
+        if (!src.startsWith(root) || !Files.exists(src)) {
+            throw new BusinessException("材料文件不存在或已被清理");
+        }
+
+        Path dest = root.resolve("finance_resources").resolve(userId).resolve(rest).normalize();
+        if (!dest.startsWith(root)) {
+            throw new BusinessException("材料路径不合法");
+        }
+        Files.createDirectories(dest.getParent());
+        Files.move(src, dest, StandardCopyOption.REPLACE_EXISTING);
+
+        return "/upload/finance_resources/" + userId + "/" + rest;
     }
 
     /**

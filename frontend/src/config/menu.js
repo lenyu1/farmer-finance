@@ -13,19 +13,19 @@ export const MENUS = [
     title: '融资',
     roleTitles: {
       FARMER: '融资申请',
-      FUNDER: '融资管理',
-      ADMIN: '融资管理'
+      FUNDER: '融资管理'
     },
-    roles: ['FARMER', 'FUNDER', 'ADMIN'],
+    roles: ['FARMER', 'FUNDER'],
     rolePaths: {
       FARMER: '/finance/apply',
-      FUNDER: '/finance/audit',
-      ADMIN: '/finance/audit'
+      FUNDER: '/finance/audit'
     },
     roleReady: {
       FARMER: true,
       FUNDER: true
-    }
+    },
+    // 非农户/资金方点这个菜单时给统一提示，而不是「还在开发中」
+    denyText: '只有农户和资金方能打开融资页面'
   },
   { key: 'knowledge', title: '农业知识', path: '/knowledge', roles: ALL, ready: true },
   { key: 'message', title: '消息', path: '/messages', roles: ALL, ready: true },

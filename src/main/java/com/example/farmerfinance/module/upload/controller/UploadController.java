@@ -37,6 +37,13 @@ public class UploadController {
     /** JDK 的 ImageIO 只能解 jpg/png/gif/bmp，WebP 需要额外解码库，本期不支持 */
     private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png");
 
+    /** 单个文档上限 20MB */
+    private static final long MAX_DOC_SIZE = 20L * 1024 * 1024;
+
+    /** 融资材料允许的文件类型：文档 + 表格 + 图片 */
+    private static final Set<String> ALLOWED_DOC_EXT =
+            Set.of("doc", "docx", "pdf", "xls", "xlsx", "txt", "jpg", "jpeg", "png");
+
     @Value("${app.upload-path}")
     private String uploadRoot;
 
@@ -87,6 +94,57 @@ public class UploadController {
             throw e;
         } catch (IOException e) {
             return Result.fail("图片保存失败，请稍后重试");
+        } finally {
+            if (tmp != null && tmp.exists() && !tmp.delete()) {
+                tmp.deleteOnExit();
+            }
+        }
+    }
+
+    /**
+     * 上传融资材料文档
+     * 入参：multipart/form-data，字段名 file
+     * 说明：先存临时目录 tmp，提交融资申请时才正式落到 finance_resources，
+     *      中途放弃提交不会污染正式目录。
+     * 返回：{ code:200, data:{ url:"/upload/tmp/U.../2026/12/DOC....docx", name:"原始文件名", size:123456 } }
+     */
+    @PostMapping("/doc")
+    public Result<Map<String, Object>> uploadDoc(
+            @RequestParam("file") MultipartFile file,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+
+        if (userId == null || userId.isBlank()) {
+            return Result.fail("请先登录后再上传文件");
+        }
+        if (file == null) {
+            return Result.fail("请选择要上传的文件");
+        }
+        if (file.isEmpty()) {
+            return Result.fail("文件内容为空，请选择有效的文件");
+        }
+        if (file.getSize() > MAX_DOC_SIZE) {
+            return Result.fail("文件不能超过 20MB");
+        }
+
+        String ext = extensionOf(file.getOriginalFilename());
+        if (!ALLOWED_DOC_EXT.contains(ext)) {
+            return Result.fail("仅支持 doc、docx、pdf、xls、xlsx、txt、图片 格式");
+        }
+
+        File tmp = null;
+        try {
+            tmp = File.createTempFile("upload-", "." + ext);
+            file.transferTo(tmp);
+
+            String url = FileUtil.saveDocTemp(tmp, userId.trim(), uploadRoot, ext);
+
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("url", url);
+            data.put("name", file.getOriginalFilename());
+            data.put("size", file.getSize());
+            return Result.ok("上传成功", data);
+        } catch (IOException e) {
+            return Result.fail("文件保存失败，请稍后重试");
         } finally {
             if (tmp != null && tmp.exists() && !tmp.delete()) {
                 tmp.deleteOnExit();

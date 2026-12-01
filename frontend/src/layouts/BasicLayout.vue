@@ -95,7 +95,7 @@ function handleClick(menu) {
     return
   }
   if (!canAccess(menu, current.role)) {
-    toast('该功能仅对' + allowText(menu) + '开放', 'warn')
+    toast(menu.denyText || ('该功能仅对' + allowText(menu) + '开放'), 'warn')
     return
   }
   const target = menuPath(menu, current.role)

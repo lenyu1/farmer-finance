@@ -22,7 +22,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public Result<Void> handleUploadSize(MaxUploadSizeExceededException e) {
-        return Result.fail("图片过大，单张请控制在 5MB 以内");
+        return Result.fail("文件过大，单个文件请控制在 20MB 以内");
     }
 
     @ExceptionHandler(Exception.class)

@@ -3,6 +3,22 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.example.farmerfinance.module.finance.mapper.FinanceMaterialMapper">
 
-    <!-- 待实现 -->
+    <insert id="insert" parameterType="com.example.farmerfinance.module.finance.entity.FinanceMaterial">
+        INSERT INTO `finance_material`
+            (id, apply_id, material_name, file_path, created_at)
+        VALUES
+            (#{id}, #{applyId}, #{materialName}, #{filePath}, #{createdAt})
+    </insert>
+
+    <select id="selectByApplyId" resultType="com.example.farmerfinance.module.finance.entity.FinanceMaterial">
+        SELECT id, apply_id, material_name, file_path, created_at
+        FROM `finance_material`
+        WHERE apply_id = #{applyId}
+        ORDER BY created_at ASC, id ASC
+    </select>
+
+    <delete id="deleteByApplyId">
+        DELETE FROM `finance_material` WHERE apply_id = #{applyId}
+    </delete>
 
 </mapper>

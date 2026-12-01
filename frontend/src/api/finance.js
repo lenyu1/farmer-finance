@@ -54,3 +54,8 @@ export function listMyFinance(params) {
 export function getMyFinanceStats() {
   return http.get('/api/finance/my/stats')
 }
+
+/** 农户「我的申请」详情（单条，带材料列表） */
+export function getMyFinanceDetail(id) {
+  return http.get('/api/finance/my/' + id)
+}

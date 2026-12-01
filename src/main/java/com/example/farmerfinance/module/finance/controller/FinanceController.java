@@ -82,6 +82,15 @@ public class FinanceController {
     }
 
     /**
+     * 农户「我的申请」详情（单条，带材料列表）
+     */
+    @GetMapping("/my/{id}")
+    public Result<Map<String, Object>> myDetail(@PathVariable("id") String id,
+                                                @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return Result.ok(financeService.myDetail(userId, id));
+    }
+
+    /**
      * 审核列表，params: { auditStatus?, keyword? }
      */
     @GetMapping("/audit")

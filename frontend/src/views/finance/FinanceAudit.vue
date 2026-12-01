@@ -42,7 +42,7 @@
     </div>
 
     <div v-else class="panel">
-      <article v-for="a in list" :key="a.id" class="row">
+      <article v-for="a in list" :key="a.id" class="row" @click="openDetail(a)">
         <div class="row-info">
           <div class="row-title">
             <span class="row-name">{{ a.applyNo }}</span>
@@ -53,11 +53,6 @@
             <template v-if="a.repayType"> · {{ a.repayType }}</template>
           </div>
           <div class="row-meta dim">{{ a.createdAt }}</div>
-
-          <div v-if="expandedId === a.id" class="row-content">
-            <div class="content-text">{{ a.purpose || '（未填写用途）' }}</div>
-            <div v-if="a.auditStatus === 2 && a.auditOpinion" class="remark">驳回原因：{{ a.auditOpinion }}</div>
-          </div>
         </div>
 
         <div class="row-ops">
@@ -65,21 +60,21 @@
             v-if="a.auditStatus === 0"
             class="btn ok"
             :disabled="busyId === a.id"
-            @click="approve(a)"
+            @click.stop="approve(a)"
           >通过</button>
           <button
             v-if="a.auditStatus === 0"
             class="btn"
             :disabled="busyId === a.id"
-            @click="openReject(a)"
+            @click.stop="openReject(a)"
           >驳回</button>
           <button
             v-if="a.auditStatus === 1"
             class="btn lend"
             :disabled="busyId === a.id"
-            @click="openLend(a)"
+            @click.stop="openLend(a)"
           >放款</button>
-          <button class="btn ghost" @click="toggleDetail(a)">{{ expandedId === a.id ? '收起' : '详情' }}</button>
+          <button class="btn ghost" @click.stop="openDetail(a)">详情</button>
         </div>
       </article>
     </div>
@@ -146,6 +141,41 @@
         </div>
       </div>
     </div>
+
+    <!-- 融资申请详情浮窗 -->
+    <div v-if="detail" class="mask" @click.self="detail = null">
+      <div class="detail-dialog">
+        <div class="detail-hd">
+          <div class="detail-title">
+            <span class="row-name">{{ detail.applyNo }}</span>
+            <span class="tag" :class="auditTagClass(detail.auditStatus)">{{ detail.auditStatusText }}</span>
+          </div>
+          <button class="detail-x" @click="detail = null">×</button>
+        </div>
+
+        <div class="detail-rows">
+          <div class="detail-row"><span class="k">申请人</span><span class="v">{{ detail.publisherName }}</span></div>
+          <div class="detail-row"><span class="k">申请金额</span><span class="v money">¥{{ Number(detail.amount).toFixed(2) }}</span></div>
+          <div v-if="detail.approvedAmount" class="detail-row"><span class="k">放款金额</span><span class="v money">¥{{ Number(detail.approvedAmount).toFixed(2) }}</span></div>
+          <div class="detail-row"><span class="k">期限</span><span class="v">{{ detail.termMonths }} 个月</span></div>
+          <div class="detail-row"><span class="k">还款方式</span><span class="v">{{ detail.repayType }}</span></div>
+          <div v-if="detail.bankName" class="detail-row"><span class="k">意向银行</span><span class="v">{{ detail.bankName }}</span></div>
+          <div v-if="detail.purpose" class="detail-row"><span class="k">融资用途</span><span class="v">{{ detail.purpose }}</span></div>
+          <div class="detail-row"><span class="k">申请时间</span><span class="v">{{ detail.createdAt }}</span></div>
+          <div v-if="detail.auditStatus === 2 && detail.auditOpinion" class="detail-reject">驳回原因：{{ detail.auditOpinion }}</div>
+        </div>
+
+        <div v-if="detail.materials && detail.materials.length" class="material-block">
+          <div class="material-title">申请材料</div>
+          <div class="material-links">
+            <a v-for="m in detail.materials" :key="m.id" :href="m.url" target="_blank" rel="noopener" class="m-link">
+              <span class="m-file">{{ m.name }}</span>
+              <span class="m-view">查看</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -158,6 +188,7 @@ import {
   bindBank,
   listFinanceAudit,
   getFinanceStats,
+  getFinanceDetail,
   auditFinance,
   lendFinance
 } from '../../api/finance'
@@ -168,7 +199,7 @@ const list = ref([])
 const loading = ref(false)
 const error = ref('')
 const busyId = ref('')
-const expandedId = ref('')
+const detail = ref(null)
 const rejecting = ref(null)
 const rejectOpinion = ref('')
 const lending = ref(null)
@@ -268,8 +299,14 @@ async function confirmLend() {
   }
 }
 
-function toggleDetail(a) {
-  expandedId.value = expandedId.value === a.id ? '' : a.id
+async function openDetail(a) {
+  detail.value = a
+  try {
+    const d = await getFinanceDetail(a.id)
+    if (d) detail.value = d
+  } catch (e) {
+    // 详情加载失败不影响列表
+  }
 }
 
 function auditTagClass(s) {
@@ -423,6 +460,12 @@ onMounted(() => {
   background: var(--surface);
   border: 1.5px solid var(--border);
   border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.row:hover {
+  border-color: var(--accent);
 }
 
 .row-info {
@@ -631,5 +674,135 @@ onMounted(() => {
   height: 34px;
   padding: 0 16px;
   font-size: 13px;
+}
+
+.detail-dialog {
+  width: 520px;
+  max-width: 90vw;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.detail-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.detail-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail-x {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--ink3);
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.detail-x:hover {
+  color: var(--ink);
+  background: var(--surface2);
+}
+
+.detail-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 13px;
+}
+
+.detail-row .k {
+  flex-shrink: 0;
+  color: var(--ink3);
+}
+
+.detail-row .v {
+  color: var(--ink);
+  text-align: right;
+  word-break: break-all;
+}
+
+.money {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.detail-reject {
+  margin-top: 2px;
+  padding: 9px 11px;
+  font-size: 12px;
+  color: #a32d2d;
+  background: #fcebeb;
+  border-radius: 6px;
+}
+
+.material-block {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.material-title {
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.material-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.m-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--ink);
+  text-decoration: none;
+  background: #f7f4ec;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.15s;
+}
+
+.m-link:hover {
+  border-color: var(--accent);
+}
+
+.m-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-view {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 12px;
 }
 </style>
