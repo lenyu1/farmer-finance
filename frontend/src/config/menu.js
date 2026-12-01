@@ -34,6 +34,7 @@ export const MENUS = [
   { key: 'wallet', title: '钱包', path: '/wallet', roles: ALL, ready: true },
   { key: 'stats', title: '数据', path: '/stats', roles: ALL, ready: true },
   { key: 'myProduct', title: '我的货源', path: '/my-products', roles: ['FARMER'], ready: true },
+  { key: 'announcement', title: '公告', path: '/announcements', roles: ALL, ready: true },
   { key: 'admin', title: '管理后台', path: '/admin/products', roles: ['ADMIN'], ready: true }
 ]
 

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    平台公告表 announcement。
+    列表统一带发布人昵称；排序规则：置顶优先，再按发布时间倒序。
+-->
+<mapper namespace="com.example.farmerfinance.module.announcement.mapper.AnnouncementMapper">
+
+    <sql id="baseColumns">
+        a.id, a.title, a.content, a.is_top, a.status, a.publisher_id,
+        a.created_at, a.updated_at
+    </sql>
+
+    <!-- 公开列表：仅显示状态为「显示」的公告 -->
+    <select id="selectVisible" resultType="com.example.farmerfinance.module.announcement.entity.Announcement">
+        SELECT
+        <include refid="baseColumns"/>,
+        u.name AS publisher_name
+        FROM `announcement` a
+        LEFT JOIN `user` u ON u.id = a.publisher_id
+        WHERE a.status = 1
+        ORDER BY a.is_top DESC, a.created_at DESC, a.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 管理端列表：全部公告（含隐藏） -->
+    <select id="selectAll" resultType="com.example.farmerfinance.module.announcement.entity.Announcement">
+        SELECT
+        <include refid="baseColumns"/>,
+        u.name AS publisher_name
+        FROM `announcement` a
+        LEFT JOIN `user` u ON u.id = a.publisher_id
+        ORDER BY a.is_top DESC, a.created_at DESC, a.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectById" resultType="com.example.farmerfinance.module.announcement.entity.Announcement">
+        SELECT
+        <include refid="baseColumns"/>,
+        u.name AS publisher_name
+        FROM `announcement` a
+        LEFT JOIN `user` u ON u.id = a.publisher_id
+        WHERE a.id = #{id}
+        LIMIT 1
+    </select>
+
+    <insert id="insert" parameterType="com.example.farmerfinance.module.announcement.entity.Announcement">
+        INSERT INTO `announcement`
+            (id, title, content, is_top, status, publisher_id, created_at)
+        VALUES
+            (#{id}, #{title}, #{content}, #{isTop}, #{status}, #{publisherId}, #{createdAt})
+    </insert>
+
+    <update id="update" parameterType="com.example.farmerfinance.module.announcement.entity.Announcement">
+        UPDATE `announcement`
+        SET title = #{title},
+            content = #{content},
+            is_top = #{isTop},
+            status = #{status},
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM `announcement` WHERE id = #{id}
+    </delete>
+
+</mapper>
