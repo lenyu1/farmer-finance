@@ -26,7 +26,9 @@
              FROM `message` m2
              WHERE m2.sender_id = t.peer_id
                AND m2.receiver_id = #{userId}
-               AND m2.status = 0) AS unread
+               AND m2.status = 0
+               AND m2.`type` != 5
+               AND m2.deleted_by_receiver = 0) AS unread
         FROM (
             SELECT
                 IF(sender_id = #{userId}, receiver_id, sender_id) AS peer_id,
@@ -38,7 +40,10 @@
                     ORDER BY created_at DESC, id DESC
                 ) AS rn
             FROM `message`
-            WHERE sender_id = #{userId} OR receiver_id = #{userId}
+            WHERE (sender_id = #{userId} OR receiver_id = #{userId})
+              AND `type` != 5
+              AND ( (sender_id = #{userId} AND deleted_by_sender = 0)
+                 OR (receiver_id = #{userId} AND deleted_by_receiver = 0) )
         ) t
         JOIN `user` u ON u.id = t.peer_id
         LEFT JOIN `product` p ON p.id = t.product_id
@@ -54,8 +59,11 @@
             p.name AS product_name
         FROM `message` m
         LEFT JOIN `product` p ON p.id = m.product_id
-        WHERE (m.sender_id = #{userId} AND m.receiver_id = #{peerId})
-           OR (m.sender_id = #{peerId} AND m.receiver_id = #{userId})
+        WHERE ((m.sender_id = #{userId} AND m.receiver_id = #{peerId})
+           OR (m.sender_id = #{peerId} AND m.receiver_id = #{userId}))
+          AND m.`type` != 5
+          AND ( (m.sender_id = #{userId} AND m.deleted_by_sender = 0)
+             OR (m.receiver_id = #{userId} AND m.deleted_by_receiver = 0) )
         ORDER BY m.created_at DESC, m.id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -63,8 +71,11 @@
     <select id="countThread" resultType="int">
         SELECT COUNT(*)
         FROM `message` m
-        WHERE (m.sender_id = #{userId} AND m.receiver_id = #{peerId})
-           OR (m.sender_id = #{peerId} AND m.receiver_id = #{userId})
+        WHERE ((m.sender_id = #{userId} AND m.receiver_id = #{peerId})
+           OR (m.sender_id = #{peerId} AND m.receiver_id = #{userId}))
+          AND m.`type` != 5
+          AND ( (m.sender_id = #{userId} AND m.deleted_by_sender = 0)
+             OR (m.receiver_id = #{userId} AND m.deleted_by_receiver = 0) )
     </select>
 
     <!--
@@ -79,6 +90,7 @@
             u.name       AS peer_name,
             u.role       AS peer_role,
             m.content,
+            m.`type`     AS `type`,
             m.created_at,
             m.product_id AS product_id,
             p.name       AS product_name
@@ -92,11 +104,41 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 未读的预约通知（type=4 预约发起 / type=5 预约时间到），用于登录后补弹 -->
+    <select id="selectUnreadAppointNotices" resultType="com.example.farmerfinance.module.message.entity.Message">
+        SELECT
+            m.id,
+            m.sender_id  AS peer_id,
+            u.name       AS peer_name,
+            u.role       AS peer_role,
+            m.content,
+            m.`type`     AS `type`,
+            m.created_at
+        FROM `message` m
+        JOIN `user` u ON u.id = m.sender_id
+        WHERE m.receiver_id = #{userId}
+          AND m.`type` IN (4, 5)
+          AND m.`status` = 0
+        ORDER BY m.created_at ASC, m.id ASC
+    </select>
+
+    <!-- 把预约通知标记已读（弹窗消费后，避免重复弹） -->
+    <update id="markAppointNoticesRead">
+        UPDATE `message`
+        SET `status` = 1,
+            read_at = NOW()
+        WHERE receiver_id = #{userId}
+          AND `type` IN (4, 5)
+          AND `status` = 0
+    </update>
+
     <select id="countUnread" resultType="int">
         SELECT COUNT(*)
         FROM `message`
         WHERE receiver_id = #{userId}
           AND `status` = 0
+          AND `type` != 5
+          AND deleted_by_receiver = 0
     </select>
 
     <update id="markRead">
@@ -106,6 +148,42 @@
         WHERE receiver_id = #{userId}
           AND sender_id = #{peerId}
           AND `status` = 0
+    </update>
+
+    <!--
+        单边软删除：只把「我」这一边标记删除，对方视角不受影响。
+        两条 UPDATE 分别覆盖「我是 sender」和「我是 receiver」两种消息，
+        保证无论消息方向如何，我在这个会话里的记录都被隐藏。
+    -->
+    <update id="deleteByUser">
+        UPDATE `message`
+        SET deleted_by_sender = 1
+        WHERE sender_id = #{userId}
+          AND receiver_id = #{peerId}
+          AND deleted_by_sender = 0
+    </update>
+
+    <update id="deleteByUserReceiver">
+        UPDATE `message`
+        SET deleted_by_receiver = 1
+        WHERE receiver_id = #{userId}
+          AND sender_id = #{peerId}
+          AND deleted_by_receiver = 0
+    </update>
+
+    <!--
+        单边软删除单条消息：只删「我」这一视角。
+        根据消息方向，我当 sender 就标 sender 边，我当 receiver 就标 receiver 边；
+        消息不属于我时两个分支都不命中，受影响行数为 0（无权删除）。
+    -->
+    <update id="deleteMessageById">
+        UPDATE `message`
+        SET deleted_by_sender = IF(sender_id = #{userId}, 1, deleted_by_sender),
+            deleted_by_receiver = IF(receiver_id = #{userId}, 1, deleted_by_receiver)
+        WHERE id = #{messageId}
+          AND (sender_id = #{userId} OR receiver_id = #{userId})
+          AND ( (sender_id = #{userId} AND deleted_by_sender = 0)
+             OR (receiver_id = #{userId} AND deleted_by_receiver = 0) )
     </update>
 
 </mapper>

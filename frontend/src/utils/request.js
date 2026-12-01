@@ -55,7 +55,8 @@ export const http = {
   get: (url, params) => request(url, { method: 'GET', params }),
   post: (url, body) => request(url, { method: 'POST', body }),
   put: (url, body) => request(url, { method: 'PUT', body }),
-  del: (url) => request(url, { method: 'DELETE' })
+  del: (url, params) => request(url, { method: 'DELETE', params }),
+  delete: (url, params) => request(url, { method: 'DELETE', params })
 }
 
 export default request

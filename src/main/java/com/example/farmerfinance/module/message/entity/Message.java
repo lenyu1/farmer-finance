@@ -25,7 +25,7 @@ public class Message {
     /** 消息内容 */
     private String content;
 
-    /** 1咨询提问 / 2答复回复 / 0系统通知 / 3平台公告 */
+    /** 0系统通知 / 1咨询提问 / 2答复回复 / 3平台公告 / 4预约发起通知 / 5预约时间到通知 */
     private Integer type;
 
     /** 0未读 / 1已读 */

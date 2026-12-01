@@ -120,6 +120,11 @@
       </article>
     </div>
 
+    <!-- 有预约记录时，列表最下方也提供「去预约专家」入口 -->
+    <div v-if="!loading && filtered.length" class="list-foot">
+      <button class="go-btn" @click="$router.push('/appoints')">去预约专家</button>
+    </div>
+
     <!-- 删除确认弹窗 -->
     <div v-if="deleteTarget" class="modal-mask" @click.self="closeDelete">
       <div class="modal-box">
@@ -140,17 +145,19 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getUser, roleName } from '../../utils/auth'
 import { listMyAppoints, listReceivedAppoints, updateAppointStatus, deleteAppoint } from '../../api/appoint'
 import { openChat } from '../../utils/chat'
 import { toast } from '../../utils/toast'
 
 const router = useRouter()
+const route = useRoute()
 const user = ref(getUser())
 const isExpert = computed(() => user.value && user.value.role === 'EXPERT')
 
-const activeTab = ref('sent')
+// 支持通过 query 指定初始 tab（如预约发起通知弹窗点击跳「我收到的」）
+const activeTab = ref(route.query.tab === 'received' && isExpert.value ? 'received' : 'sent')
 const statusFilter = ref(-1)
 
 const sentList = ref([])
@@ -598,6 +605,17 @@ onMounted(load)
   border: none;
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+
+.list-foot {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+  max-width: 720px;
+}
+
+.list-foot .go-btn {
+  margin: 0;
 }
 
 /* 删除确认弹窗 */

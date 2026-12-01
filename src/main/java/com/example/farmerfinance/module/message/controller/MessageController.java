@@ -2,7 +2,9 @@ package com.example.farmerfinance.module.message.controller;
 
 import com.example.farmerfinance.common.result.Result;
 import com.example.farmerfinance.module.message.service.MessageService;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -72,6 +74,30 @@ public class MessageController {
             @RequestBody(required = false) Map<String, Object> body,
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
         return Result.ok(messageService.markRead(userId, body));
+    }
+
+    /**
+     * 删除会话（单边软删除，只隐藏自己这边的记录）
+     *
+     * @param peerId 对话对象用户ID
+     */
+    @DeleteMapping("/thread")
+    public Result<Map<String, Object>> deleteThread(
+            @RequestParam(value = "peerId", required = false) String peerId,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return Result.ok("已删除会话", messageService.deleteThread(userId, peerId));
+    }
+
+    /**
+     * 删除单条消息（单边软删除，只隐藏自己这边）
+     *
+     * @param id 消息ID
+     */
+    @DeleteMapping("/{id}")
+    public Result<Map<String, Object>> deleteMessage(
+            @PathVariable("id") String id,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return Result.ok("已删除消息", messageService.deleteMessage(userId, id));
     }
 
     /**

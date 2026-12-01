@@ -4,25 +4,48 @@
 <!--
     首页待办计数。
     口径：
-      - 待发货 = order_status 1；待付款 = 0；待收货 = 2
-      - 融资"审核中" = audit_status 0，"驳回待补充" = 2
+      - 订单：待付款 = order_status 0（买家）、待发货 = 1（卖家）、待收货 = 2（买家）；
+              已完成 3、已取消 4 不计入待办
+      - 商品：待审核 = audit_status 0，被驳回 = 2（按发布人 user_id 统计）
+      - 需求：待审核 = audit_status 0
+      - 融资：审核中 = 0，已通过待放款 = 1，驳回待补充 = 2
       - 资金方只看自己代理银行（bank_agency）名下的申请
-      - 未读消息 = message.status 0 且接收人是自己
+      - 预约：待确认 = status 0，已确认待完成 = 1
+      - 未读消息 = message.status 0 且接收人是自己；待答复提问 = 其中 type 1
+      - 知识草稿 = agc_knowledge status 0
+    说明：各角色返回"该角色全部可办事项"的计数，数量为 0 也返回，
+          由前端按数量倒序展示，相当于给每个身份一张完整的工作台清单。
 -->
 <mapper namespace="com.example.farmerfinance.module.home.mapper.HomeMapper">
 
+    <!-- 农户：订单三态 + 商品审核 + 需求审核 + 融资三态 + 预约 + 消息 -->
     <select id="farmerTodo" resultType="map">
         SELECT
             (SELECT COUNT(*) FROM `order`
+              WHERE buyer_id = #{userId} AND order_status = 0)           AS pendingPay,
+            (SELECT COUNT(*) FROM `order`
               WHERE seller_id = #{userId} AND order_status = 1)          AS pendingShip,
+            (SELECT COUNT(*) FROM `order`
+              WHERE buyer_id = #{userId} AND order_status = 2)           AS pendingReceive,
+            (SELECT COUNT(*) FROM `product`
+              WHERE user_id = #{userId} AND audit_status = 0)            AS productPending,
+            (SELECT COUNT(*) FROM `product`
+              WHERE user_id = #{userId} AND audit_status = 2)            AS productRejected,
+            (SELECT COUNT(*) FROM `demand`
+              WHERE user_id = #{userId} AND audit_status = 0)            AS demandPending,
             (SELECT COUNT(*) FROM `finance_apply`
               WHERE user_id = #{userId} AND audit_status = 0)            AS financePending,
             (SELECT COUNT(*) FROM `finance_apply`
+              WHERE user_id = #{userId} AND audit_status = 1)            AS financeApproved,
+            (SELECT COUNT(*) FROM `finance_apply`
               WHERE user_id = #{userId} AND audit_status = 2)            AS financeRejected,
+            (SELECT COUNT(*) FROM `appoint`
+              WHERE user_id = #{userId} AND status = 0)                  AS appointPending,
             (SELECT COUNT(*) FROM `message`
               WHERE receiver_id = #{userId} AND status = 0)              AS unread
     </select>
 
+    <!-- 投资方：买家订单 + 需求审核 + 预约 + 消息 -->
     <select id="investorTodo" resultType="map">
         SELECT
             (SELECT COUNT(*) FROM `order`
@@ -31,10 +54,13 @@
               WHERE buyer_id = #{userId} AND order_status = 2)           AS pendingReceive,
             (SELECT COUNT(*) FROM `demand`
               WHERE user_id = #{userId} AND audit_status = 0)            AS demandPending,
+            (SELECT COUNT(*) FROM `appoint`
+              WHERE user_id = #{userId} AND status = 0)                  AS appointPending,
             (SELECT COUNT(*) FROM `message`
               WHERE receiver_id = #{userId} AND status = 0)              AS unread
     </select>
 
+    <!-- 资金方：本行待审核 / 待放款 + 预约 + 消息 -->
     <select id="funderTodo" resultType="map">
         SELECT
             (SELECT COUNT(*) FROM `finance_apply`
@@ -43,27 +69,36 @@
             (SELECT COUNT(*) FROM `finance_apply`
               WHERE audit_status = 1
                 AND bank_id IN (SELECT bank_id FROM `bank_agency` WHERE agent_id = #{userId})) AS pendingLend,
+            (SELECT COUNT(*) FROM `appoint`
+              WHERE user_id = #{userId} AND status = 0)                  AS appointPending,
             (SELECT COUNT(*) FROM `message`
               WHERE receiver_id = #{userId} AND status = 0)              AS unread
     </select>
 
+    <!-- 专家：收预约 + 待完成 + 待答复提问 + 文章草稿 + 买家订单 + 消息 -->
     <select id="expertTodo" resultType="map">
         SELECT
             (SELECT COUNT(*) FROM `appoint`
               WHERE expert_id = #{userId} AND status = 0)                AS pendingAppoint,
+            (SELECT COUNT(*) FROM `appoint`
+              WHERE expert_id = #{userId} AND status = 1)                AS appointConfirmed,
             (SELECT COUNT(*) FROM `message`
               WHERE receiver_id = #{userId} AND status = 0 AND type = 1) AS pendingReply,
             (SELECT COUNT(*) FROM `agc_knowledge`
               WHERE user_id = #{userId} AND status = 0)                  AS draftArticle,
+            (SELECT COUNT(*) FROM `order`
+              WHERE buyer_id = #{userId} AND order_status = 0)           AS pendingPay,
+            (SELECT COUNT(*) FROM `order`
+              WHERE buyer_id = #{userId} AND order_status = 2)           AS pendingReceive,
             (SELECT COUNT(*) FROM `message`
               WHERE receiver_id = #{userId} AND status = 0)              AS unread
     </select>
 
+    <!-- 管理员：商品审核 + 需求审核 + 消息 -->
     <select id="adminTodo" resultType="map">
         SELECT
             (SELECT COUNT(*) FROM `product` WHERE audit_status = 0)      AS pendingProduct,
             (SELECT COUNT(*) FROM `demand` WHERE audit_status = 0)       AS pendingDemand,
-            (SELECT COUNT(*) FROM `finance_apply` WHERE audit_status = 0) AS pendingFinance,
             (SELECT COUNT(*) FROM `message`
               WHERE receiver_id = #{userId} AND status = 0)              AS unread
     </select>

@@ -40,6 +40,24 @@ export function markConversationRead(peerId) {
 }
 
 /**
+ * 删除会话（单边软删除，只隐藏自己这边的记录）
+ *
+ * @param {string} peerId 对话对象用户ID
+ */
+export function deleteThread(peerId) {
+  return http.delete('/api/message/thread', { params: { peerId } })
+}
+
+/**
+ * 删除单条消息（单边软删除，只隐藏自己这边）
+ *
+ * @param {string} messageId 消息ID
+ */
+export function deleteMessage(messageId) {
+  return http.delete('/api/message/' + messageId)
+}
+
+/**
  * 未读总数，导航栏角标用，未登录返回 0
  */
 export function getUnread() {

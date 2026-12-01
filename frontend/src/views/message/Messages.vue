@@ -21,11 +21,15 @@
             class="conv"
             :class="{ on: c.peerId === activeId }"
             @click="selectConv(c)"
+            @contextmenu.prevent="openMenu($event, c)"
           >
             <span class="conv-avatar">{{ (c.peerName || '用').slice(0, 1) }}</span>
             <span class="conv-main">
               <span class="conv-top">
-                <span class="conv-name">{{ c.peerName }}</span>
+                <span class="conv-name">
+                  <span v-if="isPinned(c.peerId)" class="pin-flag">置顶</span>
+                  {{ c.peerName }}
+                </span>
                 <span class="conv-time">{{ c.lastTime }}</span>
               </span>
               <span class="conv-bottom">
@@ -68,6 +72,11 @@
             <button class="ctx-link" @click="goProduct(contextProduct.productId)">查看商品</button>
           </div>
 
+          <div v-if="deleteMode" class="delete-mode-bar">
+            <span>点击消息气泡右上角的 × 删除单条消息</span>
+            <button class="delete-mode-exit" @click="exitDeleteMode">退出删除模式</button>
+          </div>
+
           <div ref="bodyRef" class="pane-body">
             <!-- 消息少时贴着输入框，多了自然向上滚；margin-top:auto 兼顾两者 -->
             <div class="msg-flow">
@@ -85,7 +94,15 @@
                   {{ m.dateText }}
                 </div>
                 <div class="row" :class="{ mine: m.fromMe }">
-                  <div class="bubble">{{ m.content }}</div>
+                  <div class="bubble">
+                    {{ m.content }}
+                    <button
+                      v-if="deleteMode"
+                      class="bubble-del"
+                      title="删除该条消息"
+                      @click.stop="removeMessage(m)"
+                    >×</button>
+                  </div>
                   <span class="bubble-time">{{ m.timeText }}</span>
                 </div>
               </template>
@@ -107,14 +124,54 @@
         </template>
       </section>
     </div>
+
+    <!-- 右键菜单：置顶 / 删除（删除可展开二级） -->
+    <teleport to="body">
+      <div
+        v-if="menu"
+        class="ctx-menu"
+        :style="{ left: menu.x + 'px', top: menu.y + 'px' }"
+        @click.stop
+      >
+        <button class="ctx-item" @click="togglePin(menu.conv.peerId)">
+          {{ isPinned(menu.conv.peerId) ? '取消置顶' : '置顶' }}
+        </button>
+        <button class="ctx-item danger" @click="toggleSubMenu">删除 ▸</button>
+
+        <!-- 二级子菜单 -->
+        <div v-if="subMenu" class="ctx-sub">
+          <button class="ctx-item" @click="askDeleteThread(menu.conv)">删除整个会话</button>
+          <button class="ctx-item" @click="enterDeleteMode(menu.conv)">删除单条消息</button>
+        </div>
+      </div>
+    </teleport>
+
+    <!-- 删除确认弹窗 -->
+    <teleport to="body">
+      <div v-if="deleteTarget" class="del-mask" @click.self="closeDelete">
+        <div class="del-box">
+          <div class="del-title">删除会话</div>
+          <p class="del-text">
+            确定删除与「{{ deleteTarget.peerName }}」的聊天记录吗？删除后仅你这边不可见，对方不受影响。
+          </p>
+          <div class="del-actions">
+            <button class="del-btn cancel" @click="closeDelete">取消</button>
+            <button class="del-btn confirm" :disabled="deleting" @click="confirmDelete">
+              {{ deleting ? '删除中…' : '确认删除' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </teleport>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getThread, listConversations, sendMessage } from '../../api/message'
+import { getThread, listConversations, sendMessage, deleteThread, deleteMessage } from '../../api/message'
 import { refreshUnread } from '../../utils/chat'
+import { getUser } from '../../utils/auth'
 import { toast } from '../../utils/toast'
 
 const route = useRoute()
@@ -140,15 +197,154 @@ const bodyRef = ref(null)
 
 let timer = null
 
+/* ---------- 会话置顶（localStorage，按用户隔离） ---------- */
+const pinnedIds = ref(loadPinned())
+
+function pinKey() {
+  const u = getUser()
+  return 'pinned_convs_' + (u && u.id ? u.id : 'anon')
+}
+
+function loadPinned() {
+  try {
+    return JSON.parse(localStorage.getItem(pinKey()) || '[]')
+  } catch (e) {
+    return []
+  }
+}
+
+function savePinned() {
+  localStorage.setItem(pinKey(), JSON.stringify(pinnedIds.value))
+}
+
+function isPinned(peerId) {
+  return pinnedIds.value.includes(peerId)
+}
+
+function togglePin(peerId) {
+  const i = pinnedIds.value.indexOf(peerId)
+  if (i > -1) {
+    pinnedIds.value.splice(i, 1)
+    toast('已取消置顶')
+  } else {
+    pinnedIds.value.push(peerId)
+    toast('已置顶')
+  }
+  savePinned()
+}
+
+/* ---------- 右键菜单 ---------- */
+const menu = ref(null) // { x, y, conv } | null
+const subMenu = ref(false) // 「删除」是否展开二级菜单
+
+function openMenu(e, conv) {
+  // 菜单宽度约 150，避免超出右侧
+  const x = Math.min(e.clientX, window.innerWidth - 160)
+  const y = Math.min(e.clientY, window.innerHeight - 120)
+  menu.value = { x, y, conv }
+  subMenu.value = false
+}
+
+function closeMenu() {
+  menu.value = null
+  subMenu.value = false
+}
+
+function toggleSubMenu() {
+  subMenu.value = !subMenu.value
+}
+
+/* ---------- 删除会话（整个会话）确认弹窗 ---------- */
+const deleteTarget = ref(null) // 待删除的会话对象
+const deleting = ref(false)
+
+function askDeleteThread(conv) {
+  closeMenu()
+  deleteTarget.value = conv
+}
+
+function closeDelete() {
+  deleteTarget.value = null
+  deleting.value = false
+}
+
+async function confirmDelete() {
+  if (!deleteTarget.value || deleting.value) return
+  deleting.value = true
+  try {
+    await deleteThread(deleteTarget.value.peerId)
+    toast('已删除会话')
+    // 如果删的是当前打开的会话，关闭对话区
+    if (activeId.value === deleteTarget.value.peerId) {
+      activeId.value = ''
+      messages.value = []
+      peerName.value = ''
+      peerRole.value = ''
+      peerRoleText.value = ''
+      deleteMode.value = false
+    }
+    // 同步移除置顶标记
+    const pi = pinnedIds.value.indexOf(deleteTarget.value.peerId)
+    if (pi > -1) {
+      pinnedIds.value.splice(pi, 1)
+      savePinned()
+    }
+    closeDelete()
+    await loadConversations(true)
+    refreshUnread()
+  } catch (e) {
+    toast(e.message, 'error')
+    deleting.value = false
+  }
+}
+
+/* ---------- 逐条删除模式 ---------- */
+const deleteMode = ref(false) // 是否处于「逐条删除」模式
+
+function enterDeleteMode(conv) {
+  // 先打开该会话再进入逐条删除模式
+  const menuConv = conv
+  closeMenu()
+  if (activeId.value !== menuConv.peerId) {
+    selectConv(menuConv)
+  }
+  deleteMode.value = true
+}
+
+function exitDeleteMode() {
+  deleteMode.value = false
+}
+
+async function removeMessage(m) {
+  try {
+    await deleteMessage(m.id)
+    // 从本地列表移除该条
+    const i = messages.value.findIndex((x) => x.id === m.id)
+    if (i > -1) messages.value.splice(i, 1)
+    toast('已删除该消息')
+    refreshUnread()
+  } catch (e) {
+    toast(e.message, 'error')
+  }
+}
+
 const filtered = computed(() => {
   const kw = keyword.value.trim()
-  if (!kw) return conversations.value
-  return conversations.value.filter(
-    (c) =>
-      (c.peerName || '').includes(kw) ||
-      (c.lastContent || '').includes(kw) ||
-      (c.productName || '').includes(kw)
-  )
+  let list = conversations.value
+  if (kw) {
+    list = list.filter(
+      (c) =>
+        (c.peerName || '').includes(kw) ||
+        (c.lastContent || '').includes(kw) ||
+        (c.productName || '').includes(kw)
+    )
+  }
+  // 置顶的排最前，置顶内部保持原有顺序（后端已按时间倒序）
+  return [...list].sort((a, b) => {
+    const pa = isPinned(a.peerId) ? 1 : 0
+    const pb = isPinned(b.peerId) ? 1 : 0
+    return pb - pa
+  })
 })
 
 /** 最近一次提到过的商品，作为会话顶部的咨询上下文 */
@@ -226,6 +422,7 @@ function selectConv(conv) {
   messages.value = []
   hasMore.value = false
   draft.value = ''
+  deleteMode.value = false
   loadThread(1)
 }
 
@@ -259,6 +456,10 @@ function goProduct(id) {
 }
 
 onMounted(async () => {
+  // 点击空白处关闭右键菜单
+  window.addEventListener('click', closeMenu)
+  window.addEventListener('scroll', closeMenu, true)
+
   await loadConversations()
   const preset = route.query.peerId
   if (preset) {
@@ -294,6 +495,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (timer) clearInterval(timer)
+  window.removeEventListener('click', closeMenu)
+  window.removeEventListener('scroll', closeMenu, true)
 })
 </script>
 
@@ -417,6 +620,18 @@ onUnmounted(() => {
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pin-flag {
+  margin-right: 4px;
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 400;
+  color: var(--accent);
+  background: #FFF4EF;
+  border: 1px solid #F0B17A;
+  border-radius: 3px;
+  vertical-align: 1px;
 }
 
 .conv-time {
@@ -582,6 +797,34 @@ onUnmounted(() => {
   text-decoration: underline;
 }
 
+/* 逐条删除模式提示条 */
+.delete-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: #B3372F;
+  background: #FBE3E0;
+  border-bottom: 1px solid #E5B9B5;
+}
+
+.delete-mode-exit {
+  margin-left: auto;
+  flex: none;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: #B3372F;
+  background: #fff;
+  border: 1px solid #E5B9B5;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.delete-mode-exit:hover {
+  border-color: #B3372F;
+}
+
 .pane-body {
   flex: 1;
   /* 关键：不加 min-height:0，消息多了会把输入框顶出卡片（.msg-card 是 overflow:hidden） */
@@ -646,6 +889,7 @@ onUnmounted(() => {
 }
 
 .bubble {
+  position: relative;
   padding: 8px 11px;
   font-size: 13px;
   line-height: 1.6;
@@ -654,6 +898,29 @@ onUnmounted(() => {
   background: var(--surface);
   border: 1px solid #EFEADF;
   border-radius: 9px;
+}
+
+.bubble-del {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  color: #fff;
+  background: #B3372F;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.bubble-del:hover {
+  background: #932B25;
 }
 
 .row.mine .bubble {
@@ -731,5 +998,128 @@ onUnmounted(() => {
   .row {
     max-width: 84%;
   }
+}
+
+/* 右键菜单 */
+.ctx-menu {
+  position: fixed;
+  z-index: 1100;
+  min-width: 132px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+}
+
+.ctx-item {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  text-align: left;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.ctx-item:hover {
+  background: #F7F3EA;
+}
+
+.ctx-item.danger {
+  color: #B3372F;
+}
+
+.ctx-item.danger:hover {
+  background: #FBE3E0;
+}
+
+/* 二级子菜单 */
+.ctx-sub {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid var(--border);
+}
+
+.ctx-sub .ctx-item {
+  padding-left: 16px;
+  color: var(--ink2);
+}
+
+/* 删除确认弹窗 */
+.del-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 25, 20, 0.35);
+}
+
+.del-box {
+  width: 340px;
+  padding: 22px 24px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
+.del-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.del-text {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--ink2);
+  line-height: 1.6;
+}
+
+.del-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.del-btn {
+  height: 32px;
+  padding: 0 18px;
+  font-size: 13px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.del-btn.cancel {
+  color: var(--ink2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.del-btn.cancel:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.del-btn.confirm {
+  color: #fff;
+  background: #B3372F;
+  border: none;
+  font-weight: 700;
+}
+
+.del-btn.confirm:hover {
+  opacity: 0.9;
+}
+
+.del-btn.confirm:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>
