@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    首页待办计数。
+    口径：
+      - 待发货 = order_status 1；待付款 = 0；待收货 = 2
+      - 融资"审核中" = audit_status 0，"驳回待补充" = 2
+      - 资金方只看自己代理银行（bank_agency）名下的申请
+      - 未读消息 = message.status 0 且接收人是自己
+-->
+<mapper namespace="com.example.farmerfinance.module.home.mapper.HomeMapper">
+
+    <select id="farmerTodo" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM `order`
+              WHERE seller_id = #{userId} AND order_status = 1)          AS pendingShip,
+            (SELECT COUNT(*) FROM `finance_apply`
+              WHERE user_id = #{userId} AND audit_status = 0)            AS financePending,
+            (SELECT COUNT(*) FROM `finance_apply`
+              WHERE user_id = #{userId} AND audit_status = 2)            AS financeRejected,
+            (SELECT COUNT(*) FROM `message`
+              WHERE receiver_id = #{userId} AND status = 0)              AS unread
+    </select>
+
+    <select id="investorTodo" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM `order`
+              WHERE buyer_id = #{userId} AND order_status = 0)           AS pendingPay,
+            (SELECT COUNT(*) FROM `order`
+              WHERE buyer_id = #{userId} AND order_status = 2)           AS pendingReceive,
+            (SELECT COUNT(*) FROM `demand`
+              WHERE user_id = #{userId} AND audit_status = 0)            AS demandPending,
+            (SELECT COUNT(*) FROM `message`
+              WHERE receiver_id = #{userId} AND status = 0)              AS unread
+    </select>
+
+    <select id="funderTodo" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM `finance_apply`
+              WHERE audit_status = 0
+                AND bank_id IN (SELECT bank_id FROM `bank_agency` WHERE agent_id = #{userId})) AS pendingAudit,
+            (SELECT COUNT(*) FROM `finance_apply`
+              WHERE audit_status = 1
+                AND bank_id IN (SELECT bank_id FROM `bank_agency` WHERE agent_id = #{userId})) AS pendingLend,
+            (SELECT COUNT(*) FROM `message`
+              WHERE receiver_id = #{userId} AND status = 0)              AS unread
+    </select>
+
+    <select id="expertTodo" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM `appoint`
+              WHERE expert_id = #{userId} AND status = 0)                AS pendingAppoint,
+            (SELECT COUNT(*) FROM `message`
+              WHERE receiver_id = #{userId} AND status = 0 AND type = 1) AS pendingReply,
+            (SELECT COUNT(*) FROM `agc_knowledge`
+              WHERE user_id = #{userId} AND status = 0)                  AS draftArticle,
+            (SELECT COUNT(*) FROM `message`
+              WHERE receiver_id = #{userId} AND status = 0)              AS unread
+    </select>
+
+    <select id="adminTodo" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM `product` WHERE audit_status = 0)      AS pendingProduct,
+            (SELECT COUNT(*) FROM `demand` WHERE audit_status = 0)       AS pendingDemand,
+            (SELECT COUNT(*) FROM `finance_apply` WHERE audit_status = 0) AS pendingFinance,
+            (SELECT COUNT(*) FROM `message`
+              WHERE receiver_id = #{userId} AND status = 0)              AS unread
+    </select>
+
+</mapper>
