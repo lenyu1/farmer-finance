@@ -124,6 +124,12 @@ const routes = [
         meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '数据中心' }
       },
       {
+        path: 'announcements',
+        name: 'announcements',
+        component: () => import('../views/announcement/AnnouncementList.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '平台公告' }
+      },
+      {
         path: 'knowledge',
         name: 'knowledge',
         component: () => import('../views/knowledge/KnowledgeList.vue'),
@@ -219,6 +225,12 @@ const routes = [
         name: 'adminUser',
         component: () => import('../views/admin/AdminUser.vue'),
         meta: { roles: ['ADMIN'], allowText: '管理员', title: '用户管理' }
+      },
+      {
+        path: 'admin/announcements',
+        name: 'adminAnnouncement',
+        component: () => import('../views/announcement/AnnouncementAdmin.vue'),
+        meta: { roles: ['ADMIN'], allowText: '管理员', title: '编辑公告' }
       }
     ]
   },

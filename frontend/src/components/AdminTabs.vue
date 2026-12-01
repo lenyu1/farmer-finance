@@ -5,30 +5,33 @@
       <p class="admin-sub">审核农户发布的货源，管理平台注册用户</p>
     </div>
 
-    <div class="admin-tabs">
-      <button
-        class="tab"
-        :class="{ active: active === 'product' }"
-        @click="go('/admin/products')"
-      >
-        商品审核
-        <span v-if="pending > 0" class="tab-badge">{{ pending }}</span>
-      </button>
-      <button
-        class="tab"
-        :class="{ active: active === 'demand' }"
-        @click="go('/admin/demands')"
-      >
-        需求审核
-        <span v-if="pendingDemand > 0" class="tab-badge">{{ pendingDemand }}</span>
-      </button>
-      <button
-        class="tab"
-        :class="{ active: active === 'user' }"
-        @click="go('/admin/users')"
-      >
-        用户管理
-      </button>
+    <div class="admin-right">
+      <div class="admin-tabs">
+        <button
+          class="tab"
+          :class="{ active: active === 'product' }"
+          @click="go('/admin/products')"
+        >
+          商品审核
+          <span v-if="pending > 0" class="tab-badge">{{ pending }}</span>
+        </button>
+        <button
+          class="tab"
+          :class="{ active: active === 'demand' }"
+          @click="go('/admin/demands')"
+        >
+          需求审核
+          <span v-if="pendingDemand > 0" class="tab-badge">{{ pendingDemand }}</span>
+        </button>
+        <button
+          class="tab"
+          :class="{ active: active === 'user' }"
+          @click="go('/admin/users')"
+        >
+          用户管理
+        </button>
+      </div>
+      <button class="edit-btn" @click="go('/admin/announcements')">编辑公告</button>
     </div>
   </header>
 </template>
@@ -77,6 +80,30 @@ function go(path) {
   padding: 3px;
   background: var(--surface2);
   border-radius: 22px;
+}
+
+.admin-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.edit-btn {
+  height: 34px;
+  padding: 0 15px;
+  border: 1.5px solid var(--accent);
+  border-radius: 17px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.edit-btn:hover {
+  background: var(--accent);
+  color: #fff;
 }
 
 .tab {
