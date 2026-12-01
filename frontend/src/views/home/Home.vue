@@ -143,11 +143,12 @@
         <div class="widget">
           <div class="widget-title">
             待办事项
-            <small @click="handleTask('待办')">全部 →</small>
+            <small @click="openTodo">全部 →</small>
           </div>
-          <ul v-if="home.todos.length" class="todo-list">
-            <li v-for="item in home.todos" :key="item" @click="handleTask('待办')">
-              {{ item }}
+          <ul v-if="todos.length" class="todo-list">
+            <li v-for="item in todos.slice(0, 3)" :key="item.key" @click="goTodo(item)">
+              <span class="todo-text">{{ item.label }}</span>
+              <b class="todo-num">{{ item.count }}</b>
             </li>
           </ul>
           <p v-else class="empty">暂时没有待办事项</p>
@@ -194,6 +195,25 @@
         </div>
       </aside>
     </div>
+
+    <!-- 待办：全部浮窗 -->
+    <div v-if="todoOpen" class="todo-mask" @click.self="todoOpen = false">
+      <div class="todo-dialog">
+        <div class="todo-hd">
+          <h3 class="todo-h3">待办事项</h3>
+          <button class="todo-x" @click="todoOpen = false">×</button>
+        </div>
+        <ul v-if="todos.length" class="todo-all">
+          <li v-for="item in todos" :key="item.key" @click="goTodo(item)">
+            <span class="todo-text">{{ item.label }}</span>
+            <span class="todo-badge">{{ item.count }}</span>
+            <span class="todo-arrow">›</span>
+          </li>
+        </ul>
+        <p v-else class="empty">暂时没有待办事项</p>
+        <p class="todo-tip">待办随业务处理自动更新，处理完即消失</p>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -208,11 +228,16 @@ import { listProducts } from '../../api/product'
 import { listCart } from '../../api/cart'
 import { getOrderCounts } from '../../api/order'
 import { getWallet } from '../../api/wallet'
+import { getHomeTodos } from '../../api/home'
 import { isHideRecharge } from '../../utils/walletPref'
 
 const router = useRouter()
 const user = ref(getUser())
 const activeCat = ref('全部')
+
+/* 待办：服务端按角色实时聚合，业务处理完自动消失 */
+const todos = ref([])
+const todoOpen = ref(false)
 
 const userName = computed(() => (user.value ? user.value.name || user.value.phone : '访客'))
 const roleText = computed(() => (user.value ? roleName(user.value.role) : '访客'))
@@ -451,12 +476,33 @@ function handleTask(title) {
   toast('「' + title + '」模块还在开发中', 'info')
 }
 
+/* ---------------- 待办 ---------------- */
+async function loadTodos() {
+  try {
+    const data = await getHomeTodos()
+    todos.value = Array.isArray(data) ? data : []
+  } catch (e) {
+    // 待办加载失败不影响主页其它模块
+    todos.value = []
+  }
+}
+
+function openTodo() {
+  todoOpen.value = true
+}
+
+function goTodo(item) {
+  todoOpen.value = false
+  if (item && item.path) router.push(item.path)
+}
+
 onMounted(() => {
   user.value = getUser()
   load()
   loadCart()
   loadOrderCounts()
   loadWallet()
+  loadTodos()
 })
 </script>
 
@@ -875,12 +921,120 @@ onMounted(() => {
 
 .todo-list li {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 0 0 0 15px;
   margin-bottom: 10px;
   font-size: 12px;
   line-height: 1.6;
   color: var(--ink2);
   cursor: pointer;
+}
+.todo-list .todo-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.todo-list .todo-num {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* 待办：全部浮窗 */
+.todo-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(40, 30, 20, 0.38);
+}
+.todo-dialog {
+  width: 440px;
+  max-width: 100%;
+  max-height: 72vh;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+.todo-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.todo-h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.todo-x {
+  width: 26px;
+  height: 26px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--ink3);
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.todo-x:hover {
+  color: var(--ink);
+  background: var(--surface2);
+}
+.todo-all {
+  list-style: none;
+  overflow-y: auto;
+}
+.todo-all li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 6px;
+  border-bottom: 1px dashed var(--border);
+  cursor: pointer;
+}
+.todo-all li:last-child {
+  border-bottom: none;
+}
+.todo-all li:hover {
+  background: #fff4ef;
+}
+.todo-all .todo-text {
+  flex: 1;
+  font-size: 13px;
+  color: var(--ink);
+}
+.todo-badge {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent);
+  border-radius: 10px;
+}
+.todo-arrow {
+  font-size: 16px;
+  color: var(--ink3);
+}
+.todo-tip {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--ink3);
+  text-align: center;
 }
 
 .todo-list li:last-child {
