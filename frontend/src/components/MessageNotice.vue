@@ -123,10 +123,10 @@ async function poll() {
 }
 
 function openNotice(n) {
-  // type=4 预约发起通知：点击直接打开「我的预约」界面
+  // type=4 预约发起通知：点击直接打开「我的预约」里的「我收到的」界面
   if (n.type === 4) {
     dismiss(n.id)
-    router.push('/appoints/my')
+    router.push('/appoints/my?tab=received')
     return
   }
   // type=5 预约时间到通知：点击打开与预约人的悬浮聊天框（不进消息中心，这里也照常开聊天框）
