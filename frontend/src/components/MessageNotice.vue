@@ -32,7 +32,7 @@
 
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getNotice } from '../api/message'
 import { chat, openChat } from '../utils/chat'
 import { getUser } from '../utils/auth'
@@ -41,10 +41,11 @@ import { getUser } from '../utils/auth'
 const POLL_MS = 8000
 /** 同时最多堆几条，再多就挤了 */
 const MAX_VISIBLE = 3
-/** 一条提示停留多久自动消失 */
-const STAY_MS = 9000
+/** 一条提示停留多久自动消失（需求：10 秒） */
+const STAY_MS = 10000
 
 const route = useRoute()
+const router = useRouter()
 
 const list = ref([])
 const cursorTime = ref('')
@@ -53,8 +54,10 @@ const cursorId = ref('')
 const timers = new Map()
 let timer = null
 
-/** 消息中心页自己会滚出新消息；窗口正开着这个会话时消息也直接出现在窗里，都不用再弹 */
+/** 消息中心页自己会滚出新消息；窗口正开着这个会话时消息也直接出现在窗里，都不用再弹。
+ *  但预约通知（type=4/5）是独立提醒（去我的预约 / 开聊天框），不受此抑制，任何时候都要弹。 */
 function suppressed(item) {
+  if (item.type === 4 || item.type === 5) return false
   if (route.path === '/messages') return true
   return chat.open && !chat.minimized && chat.peerId === item.peerId
 }
@@ -101,16 +104,32 @@ async function poll() {
     if (typeof data.unread === 'number') chat.unread = data.unread
 
     const items = Array.isArray(data.items) ? data.items : []
-    // 一条会话连发几条时只弹最后一条，免得刷屏
+    // 普通聊天消息：一条会话连发几条时只弹最后一条，免得刷屏；
+    // 预约通知（type=4/5）：每条都要弹，多条堆叠展示，最新在最上面。
     const latest = new Map()
-    items.forEach((m) => latest.set(m.peerId, m))
+    const appointNotices = []
+    items.forEach((m) => {
+      if (m.type === 4 || m.type === 5) {
+        appointNotices.push(m)
+      } else {
+        latest.set(m.peerId, m)
+      }
+    })
     latest.forEach(show)
+    appointNotices.forEach(show)
   } catch (e) {
     /* 轮询失败不打扰用户，下一轮自己会重试 */
   }
 }
 
 function openNotice(n) {
+  // type=4 预约发起通知：点击直接打开「我的预约」界面
+  if (n.type === 4) {
+    dismiss(n.id)
+    router.push('/appoints/my')
+    return
+  }
+  // type=5 预约时间到通知：点击打开与预约人的悬浮聊天框（不进消息中心，这里也照常开聊天框）
   openChat(
     { id: n.peerId, name: n.peerName, roleText: n.peerRoleText },
     n.productId ? { id: n.productId, name: n.productName || '', price: null, unit: '' } : null

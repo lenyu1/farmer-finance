@@ -105,4 +105,15 @@ public interface AppointMapper {
     int countOverlapByExpert(@Param("expertId") String expertId,
                              @Param("start") LocalDateTime start,
                              @Param("end") LocalDateTime end);
+
+    /**
+     * 查「预约时间已到、但还没提醒专家」的预约（status=1 已确认、reminded=0、时间已到），
+     * 用于惰性生成「预约时间到」提醒。联 user 带出预约人姓名与身份。
+     */
+    List<Appoint> selectDueUnreminded();
+
+    /**
+     * 标记某条预约「已提醒」，防止重复提醒。
+     */
+    int markReminded(@Param("id") String id);
 }

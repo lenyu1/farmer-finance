@@ -60,6 +60,17 @@ public interface MessageMapper {
     int countUnread(@Param("userId") String userId);
 
     /**
+     * 未读的预约通知（type=4 预约发起 / type=5 预约时间到），
+     * 用于登录后补弹离线期间错过的预约提醒。
+     */
+    List<Message> selectUnreadAppointNotices(@Param("userId") String userId);
+
+    /**
+     * 把预约通知标记已读（弹窗消费后，避免重复弹）
+     */
+    int markAppointNoticesRead(@Param("userId") String userId);
+
+    /**
      * 把某个会话里对方发给我的消息全部标记已读
      */
     int markRead(@Param("userId") String userId, @Param("peerId") String peerId);

@@ -211,4 +211,21 @@
           AND end_time &gt; #{start}
     </select>
 
+    <!-- 预约时间已到但尚未提醒专家的预约：status=1（已确认）、reminded=0、时间已到 -->
+    <select id="selectDueUnreminded" resultType="com.example.farmerfinance.module.appoint.entity.Appoint">
+        SELECT a.id, a.expert_id, a.user_id, a.appoint_time, a.created_at, a.end_time,
+               a.duration, a.topic, a.status, a.remark,
+               uu.name  AS userName,
+               uu.role  AS userRole
+        FROM `appoint` a
+        JOIN `user` uu ON uu.id = a.user_id
+        WHERE a.status = 1
+          AND a.reminded = 0
+          AND a.appoint_time &lt;= NOW()
+    </select>
+
+    <update id="markReminded">
+        UPDATE `appoint` SET reminded = 1 WHERE id = #{id}
+    </update>
+
 </mapper>

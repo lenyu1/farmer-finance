@@ -135,6 +135,46 @@ public class AppointService {
     }
 
     /**
+     * 「预约时间到」提醒（惰性触发）。
+     *
+     * 把「已确认、预约时间已到、还没提醒过」的预约找出来，给专家发一条系统通知
+     * （type=0），并标记 reminded=1 防止重复提醒。
+     *
+     * 触发时机：由消息轮询（MessageService.notice）顺带调用——专家只要在线，
+     * 前端每 8 秒轮询一次 notice，这里就会惰性把到时间的预约转成提醒消息，
+     * 下一次轮询即可把这条提醒弹到右上角。无需常驻定时任务。
+     */
+    public void remindDue() {
+        List<Appoint> due = appointMapper.selectDueUnreminded();
+        for (Appoint a : due) {
+            User expert = userMapper.selectById(a.getExpertId());
+            if (expert == null) {
+                // 专家已注销，直接标记已提醒，避免每次循环都查到这条
+                appointMapper.markReminded(a.getId());
+                continue;
+            }
+            String userRoleText = roleText(a.getUserRole());
+            String name = nameOr(a.getUserName());
+            String content = userRoleText + name + "向您预约的时间到了，请及时处理\n"
+                    + "时间：" + timeRange(a.getAppointTime(), a.getEndTime()) + "\n"
+                    + "主题：" + topicOr(a.getTopic());
+
+            Message message = new Message();
+            message.setId(IdUtil.next("M"));
+            message.setSenderId(a.getUserId());
+            message.setReceiverId(expert.getId());
+            message.setProductId(null);
+            message.setContent(content);
+            message.setType(5);
+            message.setStatus(0);
+            message.setCreatedAt(LocalDateTime.now());
+            messageMapper.insert(message);
+
+            appointMapper.markReminded(a.getId());
+        }
+    }
+
+    /**
      * 提交预约，任意登录角色均可
      */
     public Map<String, Object> create(String userId, Map<String, Object> body) {
@@ -219,17 +259,24 @@ public class AppointService {
     }
 
     /**
-     * 提交预约后向专家发一条系统通知（type=0）。
+     * 提交预约后向专家发一条预约发起通知（type=4）。
      *
      * 以预约人本人作为 sender，专家作为 receiver，这样消息能挂进专家消息中心的
-     * 「会话」里（selectConversations / selectReceivedSince 都按 sender_id JOIN user），
-     * 未读角标 +1，新消息弹窗也能弹出。通知文案是简洁版。
+     * 「会话」里（selectConversations 按 sender_id JOIN user），未读角标 +1，
+     * 新消息弹窗也能弹出。前端弹窗点击跳「我的预约」。
+     *
+     * 文案为多行格式（弹窗显示前两行，消息中心显示完整）：
+     *   农户李建国向您发起了预约，请及时处理
+     *   时间：2026年-12月-01日 10点-10点30分
+     *   主题：水稻病虫害防治
+     *   备注：想请教防治方案
      */
     private void notifyExpert(User me, User expert, Appoint appoint) {
-        String topicText = appoint.getTopic() == null || appoint.getTopic().isEmpty()
-                ? "未填写主题" : appoint.getTopic();
-        String content = nameOr(me.getName()) + " 向您预约了 "
-                + fmt(appoint.getAppointTime()) + " 的咨询，主题：" + topicText;
+        String userRoleText = roleText(me.getRole());
+        String content = userRoleText + nameOr(me.getName()) + "向您发起了预约，请及时处理\n"
+                + "时间：" + timeRange(appoint.getAppointTime(), appoint.getEndTime()) + "\n"
+                + "主题：" + topicOr(appoint.getTopic()) + "\n"
+                + "备注：" + remarkOr(appoint.getRemark());
 
         Message message = new Message();
         message.setId(IdUtil.next("M"));
@@ -237,10 +284,27 @@ public class AppointService {
         message.setReceiverId(expert.getId());
         message.setProductId(null);
         message.setContent(content);
-        message.setType(0);
+        message.setType(4);
         message.setStatus(0);
         message.setCreatedAt(LocalDateTime.now());
         messageMapper.insert(message);
+    }
+
+    private String topicOr(String topic) {
+        return topic == null || topic.isBlank() ? "无" : topic;
+    }
+
+    private String remarkOr(String remark) {
+        return remark == null || remark.isBlank() ? "无" : remark;
+    }
+
+    /** 时间区间：2026年-12月-01日 10点-10点30分 */
+    private String timeRange(LocalDateTime start, LocalDateTime end) {
+        DateTimeFormatter d = DateTimeFormatter.ofPattern("yyyy年-MM月-dd日");
+        DateTimeFormatter hm = DateTimeFormatter.ofPattern("H点mm分");
+        String s = start == null ? "" : start.format(d) + " " + start.format(hm);
+        String e = end == null ? "" : end.format(hm);
+        return s + "-" + e;
     }
 
     private String nameOr(String name) {

@@ -163,8 +163,8 @@ const RANGES = [
 ]
 
 const TYPES = [
-  { value: 'sale', label: '销售' },
-  { value: 'purchase', label: '进货' }
+  { value: 'sale', label: '收入' },
+  { value: 'purchase', label: '支出' }
 ]
 
 const loading = ref(true)
@@ -192,11 +192,11 @@ const ROLE_META = {
 const title = computed(() => (ROLE_META[role.value] || ROLE_META.FARMER).title)
 const lead = computed(() => (ROLE_META[role.value] || ROLE_META.FARMER).lead)
 const rangeLabel = computed(() => '近 ' + days.value + ' 天')
-const typeLabel = computed(() => (type.value === 'purchase' ? '进货' : '销售'))
+const typeLabel = computed(() => (type.value === 'purchase' ? '支出' : '收入'))
 const isPurchase = computed(() => type.value === 'purchase')
 
 const sideTitle = computed(() =>
-  role.value === 'ADMIN' ? '身份占比' : (isPurchase.value ? '进货品类占比' : '销量品类占比')
+  role.value === 'ADMIN' ? '身份占比' : (isPurchase.value ? '支出品类占比' : '收入品类占比')
 )
 const lowStockTitle = computed(() =>
   role.value === 'FARMER' ? '库存预警' : '最近成交'
@@ -221,9 +221,9 @@ const kpis = computed(() => {
     case 'FARMER':
     default:
       return [
-        { label: isPurchase.value ? '累计进货额' : '累计销售额', value: o.totalAmount, prefix: '¥', color: 'var(--accent)' },
-        { label: isPurchase.value ? '进货订单' : '销售订单', value: o.totalOrder },
-        { label: isPurchase.value ? '累计进货量' : '累计销量', value: o.totalCount },
+        { label: isPurchase.value ? '累计支出额' : '累计收入额', value: o.totalAmount, prefix: '¥', color: 'var(--accent)' },
+        { label: isPurchase.value ? '支出订单' : '收入订单', value: o.totalOrder },
+        { label: isPurchase.value ? '累计支出量' : '累计收入量', value: o.totalCount },
         { label: isPurchase.value ? '待收货' : '待发货', value: o.pendingCount, color: 'var(--accent2)' }
       ]
   }
@@ -538,7 +538,7 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
-/* 销售 / 进货 切换 */
+/* 收入 / 支出 切换 */
 .type-switch {
   display: flex;
   gap: 4px;

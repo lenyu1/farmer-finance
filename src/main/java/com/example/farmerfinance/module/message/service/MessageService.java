@@ -3,6 +3,7 @@ package com.example.farmerfinance.module.message.service;
 import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.common.util.IdUtil;
 import com.example.farmerfinance.module.appoint.mapper.AppointMapper;
+import com.example.farmerfinance.module.appoint.service.AppointService;
 import com.example.farmerfinance.module.message.entity.Message;
 import com.example.farmerfinance.module.message.mapper.MessageMapper;
 import com.example.farmerfinance.module.product.entity.Product;
@@ -48,15 +49,18 @@ public class MessageService {
     private final UserMapper userMapper;
     private final ProductMapper productMapper;
     private final AppointMapper appointMapper;
+    private final AppointService appointService;
 
     public MessageService(MessageMapper messageMapper,
                           UserMapper userMapper,
                           ProductMapper productMapper,
-                          AppointMapper appointMapper) {
+                          AppointMapper appointMapper,
+                          AppointService appointService) {
         this.messageMapper = messageMapper;
         this.userMapper = userMapper;
         this.productMapper = productMapper;
         this.appointMapper = appointMapper;
+        this.appointService = appointService;
     }
 
     /**
@@ -274,9 +278,12 @@ public class MessageService {
     /**
      * 新消息提醒，前端弹窗用
      *
-     * 游标机制：第一次不带游标时，以服务端当前时间为基线、返回空列表，
-     * 这样刷新页面不会把历史未读重新弹一遍；之后每次轮询只返回游标之后的新消息，
-     * 同时把新游标带回去，前端下一轮原样传回来。
+     * 分两类：
+     * 1. 预约通知（type=4 预约发起 / type=5 预约时间到）：用「未读状态」控制，不依赖游标。
+     *    每次轮询都查未读的预约通知，查出来就弹、并标记已读——这样专家离线期间
+     *    错过的预约提醒，登录后第一次轮询就会补弹出来，且不会重复弹。
+     * 2. 普通聊天消息：走游标机制。首次不带游标时定基线（返回空），避免刷新把历史
+     *    未读普通消息重弹一遍；之后只返回游标之后的新消息。
      *
      * @param cursorTime 上一轮返回的游标时间（ISO），可为空
      * @param cursorId   上一轮返回的游标消息ID，可为空串
@@ -297,45 +304,69 @@ public class MessageService {
             return data;
         }
 
+        // 惰性触发「预约时间到」提醒：把到时间但没提醒过的预约转成通知消息，
+        // 这样专家在线时，本轮/下一轮 notice 就会把提醒带到右上角。
+        appointService.remindDue();
+
+        List<Map<String, Object>> items = new ArrayList<>();
+
+        // 1. 预约通知：查未读的 type=4/5，弹完标记已读，避免重复弹
+        List<Message> appointNotices = messageMapper.selectUnreadAppointNotices(me.getId());
+        for (Message m : appointNotices) {
+            items.add(buildNoticeItem(m));
+        }
+        if (!appointNotices.isEmpty()) {
+            messageMapper.markAppointNoticesRead(me.getId());
+        }
+
+        // 2. 普通聊天消息：游标机制
         LocalDateTime since = parseCursor(cursorTime);
         LocalDateTime cursor;
         String cursorMsgId;
 
         if (since == null) {
-            // 首次：只定基线，不弹历史消息
+            // 首次：只定基线，不弹历史普通消息
             cursor = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
             cursorMsgId = "";
         } else {
             cursor = since;
             cursorMsgId = text(cursorId);
             List<Message> rows = messageMapper.selectReceivedSince(me.getId(), since, cursorMsgId, NOTICE_LIMIT);
-            List<Map<String, Object>> items = new ArrayList<>(rows.size());
             for (Message m : rows) {
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("id", m.getId());
-                item.put("peerId", m.getPeerId());
-                item.put("peerName", nameOr(m.getPeerName()));
-                item.put("peerRole", m.getPeerRole());
-                item.put("peerRoleText", roleText(m.getPeerRole()));
-                item.put("content", m.getContent());
-                item.put("timeText", timeText(m.getCreatedAt()));
-                item.put("createdAt", m.getCreatedAt() == null ? null : m.getCreatedAt().format(ISO));
-                item.put("productId", m.getProductId());
-                item.put("productName", m.getProductName());
-                items.add(item);
+                items.add(buildNoticeItem(m));
             }
             if (!rows.isEmpty()) {
                 Message last = rows.get(rows.size() - 1);
                 cursor = last.getCreatedAt();
                 cursorMsgId = last.getId();
             }
-            data.put("items", items);
         }
 
+        data.put("items", items);
         data.put("cursorTime", cursor == null ? null : cursor.format(ISO));
         data.put("cursorId", cursorMsgId == null ? "" : cursorMsgId);
         data.put("unread", messageMapper.countUnread(me.getId()));
         return data;
+    }
+
+    /**
+     * 把一条消息组装成弹窗条目，带 type 供前端区分点击行为：
+     * type=4（预约发起）→ 前端跳「我的预约」；type=5（时间到）→ 前端开聊天框。
+     */
+    private Map<String, Object> buildNoticeItem(Message m) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", m.getId());
+        item.put("peerId", m.getPeerId());
+        item.put("peerName", nameOr(m.getPeerName()));
+        item.put("peerRole", m.getPeerRole());
+        item.put("peerRoleText", roleText(m.getPeerRole()));
+        item.put("content", m.getContent());
+        item.put("type", m.getType() == null ? 0 : m.getType());
+        item.put("timeText", timeText(m.getCreatedAt()));
+        item.put("createdAt", m.getCreatedAt() == null ? null : m.getCreatedAt().format(ISO));
+        item.put("productId", m.getProductId());
+        item.put("productName", m.getProductName());
+        return item;
     }
 
     /* ---------------- 工具 ---------------- */

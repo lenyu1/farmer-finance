@@ -26,7 +26,8 @@
              FROM `message` m2
              WHERE m2.sender_id = t.peer_id
                AND m2.receiver_id = #{userId}
-               AND m2.status = 0) AS unread
+               AND m2.status = 0
+               AND m2.`type` != 5) AS unread
         FROM (
             SELECT
                 IF(sender_id = #{userId}, receiver_id, sender_id) AS peer_id,
@@ -38,7 +39,8 @@
                     ORDER BY created_at DESC, id DESC
                 ) AS rn
             FROM `message`
-            WHERE sender_id = #{userId} OR receiver_id = #{userId}
+            WHERE (sender_id = #{userId} OR receiver_id = #{userId})
+              AND `type` != 5
         ) t
         JOIN `user` u ON u.id = t.peer_id
         LEFT JOIN `product` p ON p.id = t.product_id
@@ -54,8 +56,9 @@
             p.name AS product_name
         FROM `message` m
         LEFT JOIN `product` p ON p.id = m.product_id
-        WHERE (m.sender_id = #{userId} AND m.receiver_id = #{peerId})
-           OR (m.sender_id = #{peerId} AND m.receiver_id = #{userId})
+        WHERE ((m.sender_id = #{userId} AND m.receiver_id = #{peerId})
+           OR (m.sender_id = #{peerId} AND m.receiver_id = #{userId}))
+          AND m.`type` != 5
         ORDER BY m.created_at DESC, m.id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -63,8 +66,9 @@
     <select id="countThread" resultType="int">
         SELECT COUNT(*)
         FROM `message` m
-        WHERE (m.sender_id = #{userId} AND m.receiver_id = #{peerId})
-           OR (m.sender_id = #{peerId} AND m.receiver_id = #{userId})
+        WHERE ((m.sender_id = #{userId} AND m.receiver_id = #{peerId})
+           OR (m.sender_id = #{peerId} AND m.receiver_id = #{userId}))
+          AND m.`type` != 5
     </select>
 
     <!--
@@ -79,6 +83,7 @@
             u.name       AS peer_name,
             u.role       AS peer_role,
             m.content,
+            m.`type`     AS `type`,
             m.created_at,
             m.product_id AS product_id,
             p.name       AS product_name
@@ -92,11 +97,40 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 未读的预约通知（type=4 预约发起 / type=5 预约时间到），用于登录后补弹 -->
+    <select id="selectUnreadAppointNotices" resultType="com.example.farmerfinance.module.message.entity.Message">
+        SELECT
+            m.id,
+            m.sender_id  AS peer_id,
+            u.name       AS peer_name,
+            u.role       AS peer_role,
+            m.content,
+            m.`type`     AS `type`,
+            m.created_at
+        FROM `message` m
+        JOIN `user` u ON u.id = m.sender_id
+        WHERE m.receiver_id = #{userId}
+          AND m.`type` IN (4, 5)
+          AND m.`status` = 0
+        ORDER BY m.created_at ASC, m.id ASC
+    </select>
+
+    <!-- 把预约通知标记已读（弹窗消费后，避免重复弹） -->
+    <update id="markAppointNoticesRead">
+        UPDATE `message`
+        SET `status` = 1,
+            read_at = NOW()
+        WHERE receiver_id = #{userId}
+          AND `type` IN (4, 5)
+          AND `status` = 0
+    </update>
+
     <select id="countUnread" resultType="int">
         SELECT COUNT(*)
         FROM `message`
         WHERE receiver_id = #{userId}
           AND `status` = 0
+          AND `type` != 5
     </select>
 
     <update id="markRead">

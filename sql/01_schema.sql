@@ -235,6 +235,7 @@ CREATE TABLE IF NOT EXISTS `appoint` (
   `remark`       VARCHAR(200) DEFAULT NULL COMMENT '备注',
   `deleted_by_user`   TINYINT NOT NULL DEFAULT 0 COMMENT '预约人是否删除：0未删/1已删',
   `deleted_by_expert` TINYINT NOT NULL DEFAULT 0 COMMENT '专家是否删除：0未删/1已删',
+  `reminded`          TINYINT NOT NULL DEFAULT 0 COMMENT '到时间是否已提醒专家：0未提醒/1已提醒',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_appoint_expert_time` (`expert_id`, `appoint_time`),
   KEY `idx_appoint_user_id` (`user_id`),
