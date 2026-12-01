@@ -103,6 +103,7 @@
         FROM `appoint` a
         JOIN `user` eu ON eu.id = a.expert_id
         WHERE a.user_id = #{userId}
+          AND a.deleted_by_user = 0
         ORDER BY a.appoint_time DESC, a.id DESC
     </select>
 
@@ -115,11 +116,13 @@
         FROM `appoint` a
         JOIN `user` uu ON uu.id = a.user_id
         WHERE a.expert_id = #{expertId}
+          AND a.deleted_by_expert = 0
         ORDER BY a.appoint_time DESC, a.id DESC
     </select>
 
     <select id="selectById" resultType="com.example.farmerfinance.module.appoint.entity.Appoint">
-        SELECT id, expert_id, user_id, appoint_time, created_at, end_time, duration, topic, status, remark
+        SELECT id, expert_id, user_id, appoint_time, created_at, end_time, duration, topic, status, remark,
+               deleted_by_user, deleted_by_expert
         FROM `appoint`
         WHERE id = #{id}
     </select>
@@ -134,5 +137,78 @@
     <update id="updateStatus">
         UPDATE `appoint` SET status = #{status} WHERE id = #{id}
     </update>
+
+    <!-- 预约人软删除 -->
+    <update id="markDeletedByUser">
+        UPDATE `appoint` SET deleted_by_user = 1 WHERE id = #{id}
+    </update>
+
+    <!-- 专家软删除 -->
+    <update id="markDeletedByExpert">
+        UPDATE `appoint` SET deleted_by_expert = 1 WHERE id = #{id}
+    </update>
+
+    <!-- 物理删除预约记录（双方都软删除后彻底清除） -->
+    <delete id="deleteById">
+        DELETE FROM `appoint` WHERE id = #{id}
+    </delete>
+
+    <!-- 惰性过期：待确认(0) 且预约时间已过 → 已取消(3) -->
+    <update id="expirePending">
+        UPDATE `appoint`
+        SET status = 3
+        WHERE status = 0
+          AND appoint_time &lt; NOW()
+    </update>
+
+    <!-- 惰性过期：已确认(1) 且结束时间已过 → 已完成(2) -->
+    <update id="expireConfirmed">
+        UPDATE `appoint`
+        SET status = 2
+        WHERE status = 1
+          AND end_time &lt; NOW()
+    </update>
+
+    <!-- 两人之间「进行中」的预约数：已确认且结束时间未过 -->
+    <select id="countActiveBetween" resultType="int">
+        SELECT COUNT(*)
+        FROM `appoint`
+        WHERE status = 1
+          AND end_time &gt; NOW()
+          AND ((user_id = #{userA} AND expert_id = #{userB})
+               OR (user_id = #{userB} AND expert_id = #{userA}))
+    </select>
+
+    <!-- 两人之间「已结束」的预约数：已完成，或已确认但结束时间已过 -->
+    <select id="countEndedBetween" resultType="int">
+        SELECT COUNT(*)
+        FROM `appoint`
+        WHERE (
+                  status = 2
+                  OR (status = 1 AND end_time &lt; NOW())
+              )
+          AND ((user_id = #{userA} AND expert_id = #{userB})
+               OR (user_id = #{userB} AND expert_id = #{userA}))
+    </select>
+
+    <!-- 同一预约人、给定时间段内、待确认/已确认的重合预约数（时间撞车校验） -->
+    <select id="countOverlapByUser" resultType="int">
+        SELECT COUNT(*)
+        FROM `appoint`
+        WHERE user_id = #{userId}
+          AND status IN (0, 1)
+          AND appoint_time &lt; #{end}
+          AND end_time &gt; #{start}
+    </select>
+
+    <!-- 同一专家、给定时间段内、待确认/已确认的重合预约数（专家时间占用校验） -->
+    <select id="countOverlapByExpert" resultType="int">
+        SELECT COUNT(*)
+        FROM `appoint`
+        WHERE expert_id = #{expertId}
+          AND status IN (0, 1)
+          AND appoint_time &lt; #{end}
+          AND end_time &gt; #{start}
+    </select>
 
 </mapper>

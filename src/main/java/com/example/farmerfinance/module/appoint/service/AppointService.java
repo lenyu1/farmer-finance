@@ -4,6 +4,8 @@ import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.common.util.IdUtil;
 import com.example.farmerfinance.module.appoint.entity.Appoint;
 import com.example.farmerfinance.module.appoint.mapper.AppointMapper;
+import com.example.farmerfinance.module.message.entity.Message;
+import com.example.farmerfinance.module.message.mapper.MessageMapper;
 import com.example.farmerfinance.module.user.entity.User;
 import com.example.farmerfinance.module.user.mapper.UserMapper;
 import org.springframework.stereotype.Service;
@@ -51,9 +53,12 @@ public class AppointService {
 
     private final UserMapper userMapper;
 
-    public AppointService(AppointMapper appointMapper, UserMapper userMapper) {
+    private final MessageMapper messageMapper;
+
+    public AppointService(AppointMapper appointMapper, UserMapper userMapper, MessageMapper messageMapper) {
         this.appointMapper = appointMapper;
         this.userMapper = userMapper;
+        this.messageMapper = messageMapper;
     }
 
     /**
@@ -102,6 +107,7 @@ public class AppointService {
      */
     public Map<String, Object> my(String userId) {
         User me = requireUser(userId);
+        autoExpire();
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("items", wrapUserView(appointMapper.selectByUser(me.getId())));
         return data;
@@ -112,9 +118,20 @@ public class AppointService {
      */
     public Map<String, Object> received(String userId) {
         User me = requireExpert(userId);
+        autoExpire();
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("items", wrapExpertView(appointMapper.selectByExpert(me.getId())));
         return data;
+    }
+
+    /**
+     * 惰性过期：查询预约前，先把「过了预约时间还没确认」的待确认预约自动取消，
+     * 以及「过了结束时间」的已确认预约自动标记完成。这样无需常驻定时任务，
+     * 只要有人打开预约列表，过期状态就会被刷新。
+     */
+    private void autoExpire() {
+        appointMapper.expirePending();
+        appointMapper.expireConfirmed();
     }
 
     /**
@@ -166,21 +183,68 @@ public class AppointService {
             throw new BusinessException("备注不能超过 " + MAX_REMARK + " 个字");
         }
 
+        // 结束时间
+        LocalDateTime endTime = time.plusMinutes(duration);
+
+        // 惰性清理：把已过期的预约先刷新掉，避免它们干扰下面的时间重合判断
+        autoExpire();
+
+        // 时间重合校验（仅待确认/已确认占用时间）：预约人自己的时间不能撞车
+        if (appointMapper.countOverlapByUser(me.getId(), time, endTime) > 0) {
+            throw new BusinessException("该时间段与你已有的预约冲突，请选择其他时间");
+        }
+        // 同一专家的时间也不能被重复占用
+        if (appointMapper.countOverlapByExpert(expert.getId(), time, endTime) > 0) {
+            throw new BusinessException("该专家在此时间段已被预约，请选择其他时间");
+        }
+
         Appoint appoint = new Appoint();
         appoint.setId(IdUtil.next("A"));
         appoint.setExpertId(expert.getId());
         appoint.setUserId(me.getId());
         appoint.setAppointTime(time);
-        appoint.setEndTime(time.plusMinutes(duration));
+        appoint.setEndTime(endTime);
         appoint.setDuration(duration);
         appoint.setTopic(topic.isEmpty() ? null : topic);
         appoint.setRemark(remark.isEmpty() ? null : remark);
         appointMapper.insert(appoint);
 
+        // 提交预约后，给专家发一条系统通知，专家在消息模块即可看到（未读角标 + 弹窗）
+        notifyExpert(me, expert, appoint);
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", appoint.getId());
         data.put("status", STATUS_PENDING);
         return data;
+    }
+
+    /**
+     * 提交预约后向专家发一条系统通知（type=0）。
+     *
+     * 以预约人本人作为 sender，专家作为 receiver，这样消息能挂进专家消息中心的
+     * 「会话」里（selectConversations / selectReceivedSince 都按 sender_id JOIN user），
+     * 未读角标 +1，新消息弹窗也能弹出。通知文案是简洁版。
+     */
+    private void notifyExpert(User me, User expert, Appoint appoint) {
+        String topicText = appoint.getTopic() == null || appoint.getTopic().isEmpty()
+                ? "未填写主题" : appoint.getTopic();
+        String content = nameOr(me.getName()) + " 向您预约了 "
+                + fmt(appoint.getAppointTime()) + " 的咨询，主题：" + topicText;
+
+        Message message = new Message();
+        message.setId(IdUtil.next("M"));
+        message.setSenderId(me.getId());
+        message.setReceiverId(expert.getId());
+        message.setProductId(null);
+        message.setContent(content);
+        message.setType(0);
+        message.setStatus(0);
+        message.setCreatedAt(LocalDateTime.now());
+        messageMapper.insert(message);
+    }
+
+    private String nameOr(String name) {
+        return name == null || name.isBlank() ? "平台用户" : name;
     }
 
     /**
@@ -241,6 +305,54 @@ public class AppointService {
         return data;
     }
 
+    /**
+     * 删除预约记录（软删除）。
+     *
+     * 预约人删除只对自己隐藏（deleted_by_user=1），专家端仍可见并可删除；
+     * 专家删除只对自己隐藏（deleted_by_expert=1），预约人端仍可见并可删除。
+     * 只有当双方都删除后，才真正物理删除这条记录。
+     */
+    public Map<String, Object> delete(String userId, String id) {
+        User me = requireUser(userId);
+        String aid = trim(id);
+        if (aid.isEmpty()) {
+            throw new BusinessException("请选择预约");
+        }
+        Appoint appoint = appointMapper.selectById(aid);
+        if (appoint == null) {
+            throw new BusinessException("预约不存在");
+        }
+        boolean isExpert = appoint.getExpertId().equals(me.getId());
+        boolean isUser = appoint.getUserId().equals(me.getId());
+        if (!isExpert && !isUser) {
+            throw new BusinessException(403, "无权删除该预约");
+        }
+
+        // 按身份打软删除标记（只影响自己这一侧）
+        if (isUser) {
+            appointMapper.markDeletedByUser(appoint.getId());
+        } else {
+            appointMapper.markDeletedByExpert(appoint.getId());
+        }
+
+        // 双方都删除了，物理删除记录
+        boolean userDeleted = appoint.getDeletedByUser() != null && appoint.getDeletedByUser() == 1;
+        boolean expertDeleted = appoint.getDeletedByExpert() != null && appoint.getDeletedByExpert() == 1;
+        // 注意：当前操作方刚被标记，需把本次标记也算进去
+        if (isUser) {
+            userDeleted = true;
+        } else {
+            expertDeleted = true;
+        }
+        if (userDeleted && expertDeleted) {
+            appointMapper.deleteById(appoint.getId());
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", appoint.getId());
+        return data;
+    }
+
     /* ---------------- 视图包装 ---------------- */
 
     private List<Map<String, Object>> wrapUserView(List<Appoint> rows) {
@@ -253,6 +365,8 @@ public class AppointService {
             item.put("expertLocation", a.getExpertLocation() == null ? "" : a.getExpertLocation());
             item.put("appointTime", fmt(a.getAppointTime()));
             item.put("appointTimeRaw", a.getAppointTime() == null ? null : a.getAppointTime().toString());
+            item.put("endTime", fmt(a.getEndTime()));
+            item.put("endTimeRaw", a.getEndTime() == null ? null : a.getEndTime().toString());
             item.put("duration", a.getDuration());
             item.put("topic", a.getTopic() == null ? "" : a.getTopic());
             item.put("remark", a.getRemark() == null ? "" : a.getRemark());
@@ -275,6 +389,8 @@ public class AppointService {
             item.put("userLocation", a.getUserLocation() == null ? "" : a.getUserLocation());
             item.put("appointTime", fmt(a.getAppointTime()));
             item.put("appointTimeRaw", a.getAppointTime() == null ? null : a.getAppointTime().toString());
+            item.put("endTime", fmt(a.getEndTime()));
+            item.put("endTimeRaw", a.getEndTime() == null ? null : a.getEndTime().toString());
             item.put("duration", a.getDuration());
             item.put("topic", a.getTopic() == null ? "" : a.getTopic());
             item.put("remark", a.getRemark() == null ? "" : a.getRemark());

@@ -49,8 +49,9 @@ public class StatsService {
      * 数据看板总入口。
      *
      * @param days 趋势统计天数，1~90，默认 30
+     * @param type 买卖视角：sale 销售/卖出（默认）、purchase 进货/买入
      */
-    public Map<String, Object> dashboard(String userId, Integer days) {
+    public Map<String, Object> dashboard(String userId, Integer days, String type) {
         User user = requireUser(userId);
 
         int span = days == null ? TREND_DAYS : days;
@@ -60,58 +61,62 @@ public class StatsService {
             span = 90;
         }
 
+        // 买卖方向：purchase = 进货（按 buyer_id），其余一律 sale = 销售（按 seller_id）
+        String direction = "purchase".equalsIgnoreCase(type) ? "purchase" : "sale";
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("role", user.getRole());
         data.put("userName", user.getName() == null || user.getName().isEmpty()
                 ? user.getPhone() : user.getName());
         data.put("days", span);
+        data.put("type", direction);
 
         LocalDateTime start = LocalDate.now().minusDays(span - 1L).atStartOfDay();
 
         switch (user.getRole()) {
             case UserRole.ADMIN:
                 data.put("overview", adminOverview());
-                data.put("trend", buildTrend(statsMapper.salesTrend(start, "ADMIN", null), span, true));
+                data.put("trend", buildTrend(statsMapper.salesTrend(start, "all", null), span, true));
                 data.put("roleDist", roleDist());
-                data.put("category", statsMapper.categorySales("ADMIN", null));
-                data.put("rank", statsMapper.productRank("ADMIN", null, RANK_LIMIT));
+                data.put("category", statsMapper.categorySales("all", null));
+                data.put("rank", statsMapper.productRank("all", null, RANK_LIMIT));
                 data.put("todo", adminTodo());
                 data.put("financeStatus", financeStatus("ADMIN", null));
                 break;
 
             case UserRole.FUNDER:
-                data.put("overview", funderOverview(user.getId()));
-                data.put("trend", buildTrend(emptyTrend(), span, false));
-                data.put("category", new ArrayList<Map<String, Object>>());
-                data.put("rank", new ArrayList<Map<String, Object>>());
+                data.put("overview", dealOverview(direction, user.getId()));
+                data.put("trend", buildTrend(statsMapper.salesTrend(start, direction, user.getId()), span, true));
+                data.put("category", statsMapper.categorySales(direction, user.getId()));
+                data.put("rank", statsMapper.productRank(direction, user.getId(), RANK_LIMIT));
                 data.put("todo", funderTodo());
                 data.put("financeStatus", financeStatus("FUNDER", null));
                 break;
 
             case UserRole.INVESTOR:
-                data.put("overview", investorOverview(user.getId()));
-                data.put("trend", buildTrend(statsMapper.salesTrend(start, "INVESTOR", user.getId()), span, true));
-                data.put("category", statsMapper.categorySales("INVESTOR", user.getId()));
-                data.put("rank", statsMapper.productRank("INVESTOR", user.getId(), RANK_LIMIT));
+                data.put("overview", dealOverview(direction, user.getId()));
+                data.put("trend", buildTrend(statsMapper.salesTrend(start, direction, user.getId()), span, true));
+                data.put("category", statsMapper.categorySales(direction, user.getId()));
+                data.put("rank", statsMapper.productRank(direction, user.getId(), RANK_LIMIT));
                 data.put("todo", new ArrayList<Map<String, Object>>());
                 data.put("financeStatus", new ArrayList<Map<String, Object>>());
                 break;
 
             case UserRole.EXPERT:
-                data.put("overview", expertOverview(user.getId()));
-                data.put("trend", buildTrend(emptyTrend(), span, false));
-                data.put("category", new ArrayList<Map<String, Object>>());
-                data.put("rank", new ArrayList<Map<String, Object>>());
+                data.put("overview", dealOverview(direction, user.getId()));
+                data.put("trend", buildTrend(statsMapper.salesTrend(start, direction, user.getId()), span, true));
+                data.put("category", statsMapper.categorySales(direction, user.getId()));
+                data.put("rank", statsMapper.productRank(direction, user.getId(), RANK_LIMIT));
                 data.put("todo", new ArrayList<Map<String, Object>>());
                 data.put("financeStatus", new ArrayList<Map<String, Object>>());
                 break;
 
             case UserRole.FARMER:
             default:
-                data.put("overview", farmerOverview(user.getId()));
-                data.put("trend", buildTrend(statsMapper.salesTrend(start, "FARMER", user.getId()), span, true));
-                data.put("category", statsMapper.categorySales("FARMER", user.getId()));
-                data.put("rank", statsMapper.productRank("FARMER", user.getId(), RANK_LIMIT));
+                data.put("overview", dealOverview(direction, user.getId()));
+                data.put("trend", buildTrend(statsMapper.salesTrend(start, direction, user.getId()), span, true));
+                data.put("category", statsMapper.categorySales(direction, user.getId()));
+                data.put("rank", statsMapper.productRank(direction, user.getId(), RANK_LIMIT));
                 data.put("todo", new ArrayList<Map<String, Object>>());
                 data.put("financeStatus", financeStatus("FARMER", user.getId()));
                 data.put("lowStock", statsMapper.lowStock(user.getId(), LOW_STOCK_THRESHOLD));
@@ -148,6 +153,17 @@ public class StatsService {
         overview.put("onlineProduct", num(row, "onlineProduct"));
         overview.put("pendingShip", num(row, "pendingShip"));
         overview.put("totalView", num(row, "totalView"));
+        return overview;
+    }
+
+    /** 交易概览：销售/进货通用 KPI（金额、订单数、件数、待处理数） */
+    private Map<String, Object> dealOverview(String direction, String userId) {
+        Map<String, Object> row = statsMapper.dealOverview(direction, userId);
+        Map<String, Object> overview = new LinkedHashMap<>();
+        overview.put("totalAmount", num(row, "totalAmount"));
+        overview.put("totalOrder", num(row, "totalOrder"));
+        overview.put("totalCount", num(row, "totalCount"));
+        overview.put("pendingCount", num(row, "pendingCount"));
         return overview;
     }
 
@@ -260,6 +276,12 @@ public class StatsService {
      * 前端折线图直接按数组顺序画即可。
      */
     private List<Map<String, Object>> buildTrend(List<Map<String, Object>> rows, int span, boolean withAmount) {
+        // 该视角下完全没有成交记录时，直接返回空列表，
+        // 前端据此渲染为「无数据」空图，而不是画一条全 0 的折线
+        if (rows == null || rows.isEmpty()) {
+            return new ArrayList<>();
+        }
+
         Map<String, Map<String, Object>> byDay = new LinkedHashMap<>();
         for (Map<String, Object> row : rows) {
             Object dayObj = row.get("day");

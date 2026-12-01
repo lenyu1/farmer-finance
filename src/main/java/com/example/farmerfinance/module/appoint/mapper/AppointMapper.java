@@ -4,6 +4,7 @@ import com.example.farmerfinance.module.appoint.entity.Appoint;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -51,4 +52,57 @@ public interface AppointMapper {
     int insert(Appoint appoint);
 
     int updateStatus(@Param("id") String id, @Param("status") Integer status);
+
+    /**
+     * 预约人软删除：deleted_by_user = 1（预约人视角隐藏，专家仍可见）
+     */
+    int markDeletedByUser(@Param("id") String id);
+
+    /**
+     * 专家软删除：deleted_by_expert = 1（专家视角隐藏，预约人仍可见）
+     */
+    int markDeletedByExpert(@Param("id") String id);
+
+    /**
+     * 物理删除一条预约记录（双方都软删除后彻底清除）
+     */
+    int deleteById(@Param("id") String id);
+
+    /**
+     * 惰性过期：把「待确认」且预约时间已过的预约批量改成「已取消」(3)
+     */
+    int expirePending();
+
+    /**
+     * 惰性过期：把「已确认」且结束时间已过的预约批量改成「已完成」(2)
+     */
+    int expireConfirmed();
+
+    /**
+     * 查两个人之间「进行中」的预约数（status=1 且结束时间未过），
+     * 用于发消息时判断是否还允许继续聊（预约结束即停止聊天）。
+     */
+    int countActiveBetween(@Param("userA") String userA, @Param("userB") String userB);
+
+    /**
+     * 查两个人之间「已结束」的预约数（已完成 status=2，或已确认但结束时间已过）。
+     * 用于发消息时判断：有过已结束预约、又没有进行中预约时，禁止继续聊天。
+     */
+    int countEndedBetween(@Param("userA") String userA, @Param("userB") String userB);
+
+    /**
+     * 同一预约人在给定时间段内、状态为待确认/已确认的重合预约数。
+     * 用于提交预约时校验：预约人自己的时间不能撞车。
+     */
+    int countOverlapByUser(@Param("userId") String userId,
+                           @Param("start") LocalDateTime start,
+                           @Param("end") LocalDateTime end);
+
+    /**
+     * 同一专家在给定时间段内、状态为待确认/已确认的重合预约数。
+     * 用于提交预约时校验：专家时间不能被重复占用。
+     */
+    int countOverlapByExpert(@Param("expertId") String expertId,
+                             @Param("start") LocalDateTime start,
+                             @Param("end") LocalDateTime end);
 }

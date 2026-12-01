@@ -56,3 +56,12 @@ export function createAppoint(body) {
 export function updateAppointStatus(id, status) {
   return http.put('/api/appoint/' + id + '/status', { status })
 }
+
+/**
+ * 删除预约记录（预约人或专家本人）
+ *
+ * @param {string} id
+ */
+export function deleteAppoint(id) {
+  return http.del('/api/appoint/' + id)
+}

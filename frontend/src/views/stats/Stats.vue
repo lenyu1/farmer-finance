@@ -20,6 +20,17 @@
           {{ r.label }}
         </span>
       </div>
+      <div class="type-switch">
+        <span
+          v-for="t in TYPES"
+          :key="t.value"
+          class="type-item"
+          :class="{ active: type === t.value }"
+          @click="switchType(t.value)"
+        >
+          {{ t.label }}
+        </span>
+      </div>
     </header>
 
     <!-- 加载 / 错误态 -->
@@ -58,7 +69,7 @@
       <div class="chart-row">
         <div class="widget chart-main">
           <div class="widget-title">
-            成交趋势
+            {{ typeLabel }}趋势
             <small>{{ rangeLabel }}</small>
           </div>
           <div ref="trendRef" class="chart-box"></div>
@@ -73,7 +84,7 @@
       <!-- 第三行：Top 排行 + 库存预警 -->
       <div class="chart-row">
         <div class="widget chart-main">
-          <div class="widget-title">销量排行 TOP{{ rank.length }}</div>
+          <div class="widget-title">{{ typeLabel }}排行 TOP{{ rank.length }}</div>
           <ul v-if="rank.length" class="rank-list">
             <li v-for="(r, i) in rank" :key="r.name" class="rank-item">
               <span class="rank-no" :class="'no-' + (i + 1)">{{ i + 1 }}</span>
@@ -85,7 +96,7 @@
               <span class="rank-val mono">{{ r.cnt }}</span>
             </li>
           </ul>
-          <p v-else class="empty">暂无成交数据，卖出商品后会在这里统计</p>
+          <p v-else class="empty">暂无{{ typeLabel }}数据</p>
         </div>
 
         <div class="widget chart-side">
@@ -151,9 +162,15 @@ const RANGES = [
   { value: 90, label: '近90天' }
 ]
 
+const TYPES = [
+  { value: 'sale', label: '销售' },
+  { value: 'purchase', label: '进货' }
+]
+
 const loading = ref(true)
 const error = ref('')
 const days = ref(30)
+const type = ref('sale')
 const data = ref(null)
 
 const trendRef = ref(null)
@@ -167,17 +184,19 @@ let financeChart = null
 const ROLE_META = {
   FARMER: { title: '我的经营', lead: '一屏看懂我的收成与销路' },
   INVESTOR: { title: '我的采购', lead: '采购规模与品类偏好一目了然' },
-  FUNDER: { title: '放款分析', lead: '放款规模与还款进度跟踪' },
-  EXPERT: { title: '我的知识', lead: '文章影响力与答疑数据' },
+  FUNDER: { title: '我的交易', lead: '买卖流水与融资进度跟踪' },
+  EXPERT: { title: '我的交易', lead: '买卖流水与答疑数据一览' },
   ADMIN: { title: '平台总览', lead: '全平台运营数据实时汇总' }
 }
 
 const title = computed(() => (ROLE_META[role.value] || ROLE_META.FARMER).title)
 const lead = computed(() => (ROLE_META[role.value] || ROLE_META.FARMER).lead)
 const rangeLabel = computed(() => '近 ' + days.value + ' 天')
+const typeLabel = computed(() => (type.value === 'purchase' ? '进货' : '销售'))
+const isPurchase = computed(() => type.value === 'purchase')
 
 const sideTitle = computed(() =>
-  role.value === 'ADMIN' ? '身份占比' : '品类销量占比'
+  role.value === 'ADMIN' ? '身份占比' : (isPurchase.value ? '进货品类占比' : '销量品类占比')
 )
 const lowStockTitle = computed(() =>
   role.value === 'FARMER' ? '库存预警' : '最近成交'
@@ -197,33 +216,15 @@ const kpis = computed(() => {
         { label: '待审商品', value: o.pendingProduct, color: 'var(--accent2)' }
       ]
     case 'FUNDER':
-      return [
-        { label: '累计放款', value: o.totalLoan, prefix: '¥', color: 'var(--accent)' },
-        { label: '放款笔数', value: o.loanCount },
-        { label: '待审申请', value: o.pendingApply, color: 'var(--accent2)' },
-        { label: '已回收本金', value: o.totalRepay, prefix: '¥', color: 'var(--accent3)' }
-      ]
-    case 'INVESTOR':
-      return [
-        { label: '累计采购额', value: o.totalAmount, prefix: '¥', color: 'var(--accent)' },
-        { label: '采购订单', value: o.totalOrder },
-        { label: '已发需求', value: o.totalDemand },
-        { label: '待收货', value: o.pendingReceive, color: 'var(--accent2)' }
-      ]
     case 'EXPERT':
-      return [
-        { label: '我的文章', value: o.articleCount },
-        { label: '文章阅读', value: o.totalView, color: 'var(--accent3)' },
-        { label: '待确认预约', value: o.pendingAppoint, color: 'var(--accent2)' }
-      ]
+    case 'INVESTOR':
     case 'FARMER':
     default:
       return [
-        { label: '累计销量', value: o.totalSales },
-        { label: '成交金额', value: o.totalAmount, prefix: '¥', color: 'var(--accent)' },
-        { label: '在售商品', value: o.onlineProduct },
-        { label: '待发货订单', value: o.pendingShip, color: 'var(--accent2)' },
-        { label: '累计浏览', value: o.totalView, color: 'var(--accent3)' }
+        { label: isPurchase.value ? '累计进货额' : '累计销售额', value: o.totalAmount, prefix: '¥', color: 'var(--accent)' },
+        { label: isPurchase.value ? '进货订单' : '销售订单', value: o.totalOrder },
+        { label: isPurchase.value ? '累计进货量' : '累计销量', value: o.totalCount },
+        { label: isPurchase.value ? '待收货' : '待发货', value: o.pendingCount, color: 'var(--accent2)' }
       ]
   }
 })
@@ -249,8 +250,22 @@ function catColor(name) {
 
 function renderTrend() {
   const list = data.value?.trend || []
-  if (!trendRef.value || !list.length) return
+  if (!trendRef.value) return
   if (!trendChart) trendChart = echarts.init(trendRef.value)
+
+  if (!list.length) {
+    // 无数据：清空并显示空态提示
+    trendChart.clear()
+    trendChart.setOption({
+      title: {
+        text: '暂无' + typeLabel.value + '数据',
+        left: 'center',
+        top: 'middle',
+        textStyle: { color: '#9C9589', fontSize: 13, fontWeight: 'normal' }
+      }
+    })
+    return
+  }
 
   const hasAmount = list.some((d) => d.amount !== undefined)
   const series = []
@@ -301,11 +316,25 @@ function renderPie() {
   } else if (category && category.length) {
     items = category.map((c) => ({ name: c.category, value: c.cnt }))
   }
-  if (!pieRef.value || !items.length) {
+  if (!pieRef.value) {
     if (pieChart) pieChart.clear()
     return
   }
   if (!pieChart) pieChart = echarts.init(pieRef.value)
+
+  if (!items.length) {
+    // 无数据：清空并显示空态提示
+    pieChart.clear()
+    pieChart.setOption({
+      title: {
+        text: '暂无' + typeLabel.value + '数据',
+        left: 'center',
+        top: 'middle',
+        textStyle: { color: '#9C9589', fontSize: 13, fontWeight: 'normal' }
+      }
+    })
+    return
+  }
 
   pieChart.setOption({
     tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
@@ -381,7 +410,7 @@ async function load() {
   // 旧实例绑定的 DOM 失效，必须 dispose 后才能在下一次 nextTick 里重新 init
   disposeCharts()
   try {
-    const res = await getDashboard({ days: days.value })
+    const res = await getDashboard({ days: days.value, type: type.value })
     data.value = res
   } catch (e) {
     data.value = null
@@ -415,6 +444,12 @@ function switchRange(v) {
   load()
 }
 
+function switchType(v) {
+  if (type.value === v) return
+  type.value = v
+  load()
+}
+
 /* ---------------- 响应式 ---------------- */
 function onResize() {
   trendChart && trendChart.resize()
@@ -445,6 +480,11 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 16px;
   padding: 22px 0 16px;
+}
+
+.hero-left {
+  flex: 1;
+  min-width: 0;
 }
 
 .hero-title {
@@ -494,6 +534,35 @@ onBeforeUnmount(() => {
 
 .range-item.active {
   background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* 销售 / 进货 切换 */
+.type-switch {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--surface2);
+  border-radius: 20px;
+}
+
+.type-item {
+  padding: 5px 18px;
+  font-size: 12px;
+  color: var(--ink2);
+  border-radius: 16px;
+  cursor: pointer;
+  transition: all 0.16s;
+  white-space: nowrap;
+}
+
+.type-item:hover {
+  color: var(--ink);
+}
+
+.type-item.active {
+  background: var(--accent2);
   color: #fff;
   font-weight: 700;
 }

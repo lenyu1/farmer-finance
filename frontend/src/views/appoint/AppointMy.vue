@@ -1,6 +1,7 @@
 <template>
   <div class="page">
     <header class="page-hd">
+      <button class="back-btn" @click="goBack">← 返回</button>
       <h1 class="page-title">我的预约</h1>
     </header>
 
@@ -110,10 +111,29 @@
               </button>
             </template>
           </template>
+
+          <!-- 删除预约记录 -->
+          <button class="act-btn delete" @click="askDelete(item)">删除</button>
         </div>
 
         <div v-if="chatHint(item)" class="chat-hint">{{ chatHint(item) }}</div>
       </article>
+    </div>
+
+    <!-- 删除确认弹窗 -->
+    <div v-if="deleteTarget" class="modal-mask" @click.self="closeDelete">
+      <div class="modal-box">
+        <div class="modal-title">删除预约</div>
+        <p class="modal-text">
+          确定删除与「{{ peerName(deleteTarget) }}」的这条预约记录吗？
+        </p>
+        <div class="modal-actions">
+          <button class="modal-btn cancel" @click="closeDelete">取消</button>
+          <button class="modal-btn confirm" :disabled="deleting" @click="confirmDelete">
+            {{ deleting ? '删除中…' : '确认删除' }}
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -122,7 +142,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getUser, roleName } from '../../utils/auth'
-import { listMyAppoints, listReceivedAppoints, updateAppointStatus } from '../../api/appoint'
+import { listMyAppoints, listReceivedAppoints, updateAppointStatus, deleteAppoint } from '../../api/appoint'
 import { openChat } from '../../utils/chat'
 import { toast } from '../../utils/toast'
 
@@ -136,6 +156,9 @@ const statusFilter = ref(-1)
 const sentList = ref([])
 const receivedList = ref([])
 const loading = ref(true)
+
+const deleteTarget = ref(null)
+const deleting = ref(false)
 
 const statusTabs = computed(() => {
   const base = [
@@ -180,23 +203,41 @@ function statusClass(status) {
   }[status] || 'st-pending'
 }
 
-/** 开始聊天的前置条件：已确认 + 时间到 */
+/** 开始聊天的前置条件：已确认 + 时间到 + 未结束 */
 function canChat(item) {
   if (item.status !== 1) return false
   const t = item.appointTimeRaw
   if (!t) return false
-  return new Date(t.replace(' ', 'T')).getTime() <= Date.now()
+  // 未到预约时间不能聊
+  if (new Date(t.replace(' ', 'T')).getTime() > Date.now()) return false
+  // 已过结束时间也不能聊（后端也会拦截）
+  if (item.endTimeRaw) {
+    if (new Date(item.endTimeRaw.replace(' ', 'T')).getTime() <= Date.now()) return false
+  }
+  return true
 }
 
 function chatHint(item) {
   if (item.status === 0) return '待确认，聊天未开放'
-  if (item.status === 1 && !canChat(item)) return '已确认，但未到时间'
+  if (item.status === 1) {
+    if (!item.appointTimeRaw) return ''
+    const t = new Date(item.appointTimeRaw.replace(' ', 'T')).getTime()
+    if (t > Date.now()) return '已确认，但未到时间'
+    if (item.endTimeRaw && new Date(item.endTimeRaw.replace(' ', 'T')).getTime() <= Date.now()) {
+      return '预约已结束，聊天已停止'
+    }
+  }
+  if (item.status === 2) return '预约已完成，聊天已停止'
   return ''
 }
 
 function switchTab(tab) {
   activeTab.value = tab
   statusFilter.value = -1
+}
+
+function goBack() {
+  router.push('/appoints')
 }
 
 async function load() {
@@ -245,6 +286,29 @@ function finish(item) {
   doStatus(item, 2, '已标记完成')
 }
 
+function askDelete(item) {
+  deleteTarget.value = item
+}
+
+function closeDelete() {
+  deleteTarget.value = null
+  deleting.value = false
+}
+
+async function confirmDelete() {
+  if (!deleteTarget.value || deleting.value) return
+  deleting.value = true
+  try {
+    await deleteAppoint(deleteTarget.value.id)
+    toast('已删除预约', 'success')
+    closeDelete()
+    await load()
+  } catch (e) {
+    toast(e.message, 'error')
+    deleting.value = false
+  }
+}
+
 function startChat(item) {
   if (activeTab.value === 'sent') {
     openChat({ id: item.expertId, name: item.expertName, roleText: '农业专家' })
@@ -266,7 +330,28 @@ onMounted(load)
 }
 
 .page-hd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin-bottom: 16px;
+}
+
+.back-btn {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+  color: var(--ink2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.16s;
+}
+
+.back-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .page-title {
@@ -477,6 +562,18 @@ onMounted(load)
   border-color: #B3372F;
 }
 
+.act-btn.delete {
+  color: var(--ink3);
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+.act-btn.delete:hover {
+  color: #B3372F;
+  border-color: #E5B9B5;
+  background: #FBE3E0;
+}
+
 .chat-hint {
   margin-top: 7px;
   font-size: 11px;
@@ -501,5 +598,102 @@ onMounted(load)
   border: none;
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+
+/* 删除确认弹窗 */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(30, 25, 20, 0.35);
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 80px 0 0 24px;
+}
+
+.modal-box {
+  width: 320px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 20px 22px;
+  animation: modal-in 0.18s ease;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.modal-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.modal-text {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--ink2);
+  line-height: 1.6;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.modal-btn {
+  height: 32px;
+  padding: 0 18px;
+  font-size: 13px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.modal-btn.cancel {
+  color: var(--ink2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.modal-btn.cancel:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.modal-btn.confirm {
+  color: #fff;
+  background: #B3372F;
+  border: none;
+  font-weight: 700;
+}
+
+.modal-btn.confirm:hover {
+  opacity: 0.9;
+}
+
+.modal-btn.confirm:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 860px) {
+  .modal-mask {
+    padding: 80px 16px 0;
+  }
+
+  .modal-box {
+    width: 100%;
+  }
 }
 </style>

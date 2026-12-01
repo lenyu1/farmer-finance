@@ -40,6 +40,12 @@ public class Appoint {
     /** 备注 */
     private String remark;
 
+    /** 预约人是否已删除：0未删 / 1已删 */
+    private Integer deletedByUser;
+
+    /** 专家是否已删除：0未删 / 1已删 */
+    private Integer deletedByExpert;
+
     /** 专家姓名 */
     private String expertName;
 
@@ -133,6 +139,22 @@ public class Appoint {
 
     public void setRemark(String remark) {
         this.remark = remark;
+    }
+
+    public Integer getDeletedByUser() {
+        return deletedByUser;
+    }
+
+    public void setDeletedByUser(Integer deletedByUser) {
+        this.deletedByUser = deletedByUser;
+    }
+
+    public Integer getDeletedByExpert() {
+        return deletedByExpert;
+    }
+
+    public void setDeletedByExpert(Integer deletedByExpert) {
+        this.deletedByExpert = deletedByExpert;
     }
 
     public String getExpertName() {

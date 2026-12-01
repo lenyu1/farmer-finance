@@ -1,6 +1,7 @@
 <template>
   <div class="page">
     <header class="page-hd">
+      <button class="back-btn" @click="goBack">← 返回</button>
       <h1 class="page-title">预约专家</h1>
     </header>
 
@@ -94,6 +95,10 @@ function initial(name) {
   return (name || '专').slice(0, 1)
 }
 
+function goBack() {
+  router.push('/appoints')
+}
+
 async function loadExpert() {
   const id = route.query.expertId
   if (!id) {
@@ -151,7 +156,28 @@ onMounted(loadExpert)
 }
 
 .page-hd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin-bottom: 18px;
+}
+
+.back-btn {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+  color: var(--ink2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.16s;
+}
+
+.back-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .page-title {

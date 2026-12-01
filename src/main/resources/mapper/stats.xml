@@ -49,6 +49,35 @@
               WHERE user_id = #{userId})                                      AS totalView
     </select>
 
+    <!-- ==================== 交易概览（销售/进货通用） ==================== -->
+
+    <select id="dealOverview" resultType="map">
+        <choose>
+            <when test="direction == 'purchase'">
+                SELECT
+                    (SELECT COALESCE(SUM(total_amount), 0) FROM `order`
+                      WHERE buyer_id = #{userId} AND order_status IN (1, 2, 3))  AS totalAmount,
+                    (SELECT COUNT(*) FROM `order`
+                      WHERE buyer_id = #{userId} AND order_status IN (1, 2, 3))  AS totalOrder,
+                    (SELECT COALESCE(SUM(`count`), 0) FROM `order`
+                      WHERE buyer_id = #{userId} AND order_status IN (1, 2, 3))  AS totalCount,
+                    (SELECT COUNT(*) FROM `order`
+                      WHERE buyer_id = #{userId} AND order_status = 2)           AS pendingCount
+            </when>
+            <otherwise>
+                SELECT
+                    (SELECT COALESCE(SUM(total_amount), 0) FROM `order`
+                      WHERE seller_id = #{userId} AND order_status IN (1, 2, 3))  AS totalAmount,
+                    (SELECT COUNT(*) FROM `order`
+                      WHERE seller_id = #{userId} AND order_status IN (1, 2, 3))  AS totalOrder,
+                    (SELECT COALESCE(SUM(`count`), 0) FROM `order`
+                      WHERE seller_id = #{userId} AND order_status IN (1, 2, 3))  AS totalCount,
+                    (SELECT COUNT(*) FROM `order`
+                      WHERE seller_id = #{userId} AND order_status = 1)           AS pendingCount
+            </otherwise>
+        </choose>
+    </select>
+
     <!-- ==================== 投资方 ==================== -->
 
     <select id="investorOverview" resultType="map">
@@ -108,12 +137,14 @@
         <where>
             AND o.order_status IN (1, 2, 3)
             AND o.created_at &gt;= #{start}
-            <if test="role == 'FARMER'">
-                AND o.seller_id = #{userId}
-            </if>
-            <if test="role == 'INVESTOR'">
-                AND o.buyer_id = #{userId}
-            </if>
+            <choose>
+                <when test="direction == 'purchase'">
+                    AND o.buyer_id = #{userId}
+                </when>
+                <when test="direction == 'sale'">
+                    AND o.seller_id = #{userId}
+                </when>
+            </choose>
         </where>
         GROUP BY DATE(o.created_at)
         ORDER BY day
@@ -127,12 +158,14 @@
         LEFT JOIN `product` p ON p.id = o.product_id
         <where>
             AND o.order_status IN (1, 2, 3)
-            <if test="role == 'FARMER'">
-                AND o.seller_id = #{userId}
-            </if>
-            <if test="role == 'INVESTOR'">
-                AND o.buyer_id = #{userId}
-            </if>
+            <choose>
+                <when test="direction == 'purchase'">
+                    AND o.buyer_id = #{userId}
+                </when>
+                <when test="direction == 'sale'">
+                    AND o.seller_id = #{userId}
+                </when>
+            </choose>
         </where>
         GROUP BY p.category
         ORDER BY cnt DESC
@@ -149,12 +182,14 @@
         LEFT JOIN `product` p ON p.id = o.product_id
         <where>
             AND o.order_status IN (1, 2, 3)
-            <if test="role == 'FARMER'">
-                AND o.seller_id = #{userId}
-            </if>
-            <if test="role == 'INVESTOR'">
-                AND o.buyer_id = #{userId}
-            </if>
+            <choose>
+                <when test="direction == 'purchase'">
+                    AND o.buyer_id = #{userId}
+                </when>
+                <when test="direction == 'sale'">
+                    AND o.seller_id = #{userId}
+                </when>
+            </choose>
         </where>
         GROUP BY o.product_name, p.category
         ORDER BY cnt DESC, amount DESC

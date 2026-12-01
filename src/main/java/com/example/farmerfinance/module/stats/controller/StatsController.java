@@ -30,11 +30,13 @@ public class StatsController {
      * 数据看板总数据
      *
      * @param days 趋势统计天数（1~90，默认 30）
+     * @param type 买卖视角：sale 销售/卖出（默认）、purchase 进货/买入
      */
     @GetMapping("/dashboard")
     public Result<Map<String, Object>> dashboard(
             @RequestHeader(value = "X-User-Id", required = false) String userId,
-            @RequestParam(value = "days", required = false) Integer days) {
-        return Result.ok(statsService.dashboard(userId, days));
+            @RequestParam(value = "days", required = false) Integer days,
+            @RequestParam(value = "type", required = false) String type) {
+        return Result.ok(statsService.dashboard(userId, days, type));
     }
 }

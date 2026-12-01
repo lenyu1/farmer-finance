@@ -37,6 +37,13 @@ public interface StatsMapper {
     Map<String, Object> farmerOverview(@Param("userId") String userId);
 
     /**
+     * 交易概览（销售/进货通用）：总金额、订单数、总件数、待处理数
+     * @param direction 买卖方向：sale 按 seller_id（卖出）、purchase 按 buyer_id（买入）
+     */
+    Map<String, Object> dealOverview(@Param("direction") String direction,
+                                     @Param("userId") String userId);
+
+    /**
      * 投资方采购概览：累计采购金额、采购订单数、已发布需求数、待收货订单数
      */
     Map<String, Object> investorOverview(@Param("userId") String userId);
@@ -57,22 +64,25 @@ public interface StatsMapper {
     Map<String, Object> expertOverview(@Param("userId") String userId);
 
     /**
-     * 成交趋势：近 N 天每天的成交额与订单数 [{day, amount, cnt}]，按角色口径过滤
+     * 成交趋势：近 N 天每天的成交额与订单数 [{day, amount, cnt}]
+     * @param direction 买卖方向：sale 按 seller_id（卖出）、purchase 按 buyer_id（买入）
      */
     List<Map<String, Object>> salesTrend(@Param("start") LocalDateTime start,
-                                         @Param("role") String role,
+                                         @Param("direction") String direction,
                                          @Param("userId") String userId);
 
     /**
-     * 品类销量占比：[{category, cnt}]，按角色口径过滤
+     * 品类销量占比：[{category, cnt}]
+     * @param direction 买卖方向：sale / purchase
      */
-    List<Map<String, Object>> categorySales(@Param("role") String role,
+    List<Map<String, Object>> categorySales(@Param("direction") String direction,
                                             @Param("userId") String userId);
 
     /**
-     * 商品销量排行 Top N：[{name, category, cnt, amount}]，按角色口径过滤
+     * 商品销量排行 Top N：[{name, category, cnt, amount}]
+     * @param direction 买卖方向：sale / purchase
      */
-    List<Map<String, Object>> productRank(@Param("role") String role,
+    List<Map<String, Object>> productRank(@Param("direction") String direction,
                                           @Param("userId") String userId,
                                           @Param("limit") int limit);
 

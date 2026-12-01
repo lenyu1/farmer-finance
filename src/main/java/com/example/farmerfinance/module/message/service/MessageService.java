@@ -2,6 +2,7 @@ package com.example.farmerfinance.module.message.service;
 
 import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.common.util.IdUtil;
+import com.example.farmerfinance.module.appoint.mapper.AppointMapper;
 import com.example.farmerfinance.module.message.entity.Message;
 import com.example.farmerfinance.module.message.mapper.MessageMapper;
 import com.example.farmerfinance.module.product.entity.Product;
@@ -46,13 +47,16 @@ public class MessageService {
     private final MessageMapper messageMapper;
     private final UserMapper userMapper;
     private final ProductMapper productMapper;
+    private final AppointMapper appointMapper;
 
     public MessageService(MessageMapper messageMapper,
                           UserMapper userMapper,
-                          ProductMapper productMapper) {
+                          ProductMapper productMapper,
+                          AppointMapper appointMapper) {
         this.messageMapper = messageMapper;
         this.userMapper = userMapper;
         this.productMapper = productMapper;
+        this.appointMapper = appointMapper;
     }
 
     /**
@@ -175,6 +179,16 @@ public class MessageService {
         }
         if (peer.getStatus() != null && peer.getStatus() == 0) {
             throw new BusinessException("对方账号已被禁用，暂时无法发送消息");
+        }
+
+        // 预约聊天约束：两人之间若存在「已结束的预约」且没有「进行中的预约」，
+        // 说明本次咨询所依据的预约已经到期/完成，自动停止继续聊天。
+        int active = appointMapper.countActiveBetween(me.getId(), peer.getId());
+        if (active == 0) {
+            int ended = appointMapper.countEndedBetween(me.getId(), peer.getId());
+            if (ended > 0) {
+                throw new BusinessException("该预约已结束，聊天已停止");
+            }
         }
 
         String content = text(body.get("content"));

@@ -2,6 +2,7 @@ package com.example.farmerfinance.module.appoint.controller;
 
 import com.example.farmerfinance.common.result.Result;
 import com.example.farmerfinance.module.appoint.service.AppointService;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -95,5 +96,15 @@ public class AppointController {
             @RequestBody(required = false) Map<String, Object> body,
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
         return Result.ok("操作成功", appointService.updateStatus(userId, id, body));
+    }
+
+    /**
+     * 删除预约记录（预约人或专家本人）
+     */
+    @DeleteMapping("/{id}")
+    public Result<Map<String, Object>> delete(
+            @PathVariable("id") String id,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return Result.ok("已删除预约", appointService.delete(userId, id));
     }
 }
