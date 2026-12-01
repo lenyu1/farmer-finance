@@ -146,12 +146,16 @@
             <small @click="openTodo">全部 →</small>
           </div>
           <ul v-if="todos.length" class="todo-list">
-            <li v-for="item in todos.slice(0, 3)" :key="item.key" @click="goTodo(item)">
+            <li
+              v-for="item in todos.slice(0, 3)"
+              :key="item.key"
+              @click="goTodo(item)"
+            >
               <span class="todo-text">{{ item.label }}</span>
               <b class="todo-num">{{ item.count }}</b>
             </li>
           </ul>
-          <p v-else class="empty">暂时没有待办事项</p>
+          <p v-else class="empty">暂无待办事项</p>
         </div>
 
         <!-- 待办事项下方：交易区块 -->
@@ -204,14 +208,17 @@
           <button class="todo-x" @click="todoOpen = false">×</button>
         </div>
         <ul v-if="todos.length" class="todo-all">
-          <li v-for="item in todos" :key="item.key" @click="goTodo(item)">
+          <li
+            v-for="item in todos"
+            :key="item.key"
+            @click="goTodo(item)"
+          >
             <span class="todo-text">{{ item.label }}</span>
             <span class="todo-badge">{{ item.count }}</span>
             <span class="todo-arrow">›</span>
           </li>
         </ul>
-        <p v-else class="empty">暂时没有待办事项</p>
-        <p class="todo-tip">待办随业务处理自动更新，处理完即消失</p>
+        <p v-else class="empty">暂无待办事项</p>
       </div>
     </div>
   </div>
@@ -480,7 +487,8 @@ function handleTask(title) {
 async function loadTodos() {
   try {
     const data = await getHomeTodos()
-    todos.value = Array.isArray(data) ? data : []
+    // 只展示真正待处理的事项，数量为 0 的不显示
+    todos.value = Array.isArray(data) ? data.filter((i) => i.count > 0) : []
   } catch (e) {
     // 待办加载失败不影响主页其它模块
     todos.value = []
@@ -1030,12 +1038,7 @@ onMounted(() => {
   font-size: 16px;
   color: var(--ink3);
 }
-.todo-tip {
-  margin-top: 10px;
-  font-size: 11px;
-  color: var(--ink3);
-  text-align: center;
-}
+
 
 .todo-list li:last-child {
   margin-bottom: 0;
