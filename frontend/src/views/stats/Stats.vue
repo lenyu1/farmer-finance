@@ -211,8 +211,6 @@ const kpis = computed(() => {
         { label: '注册用户', value: o.totalUser },
         { label: '在售商品', value: o.onlineProduct },
         { label: '累计订单', value: o.totalOrder },
-        { label: '成交金额', value: o.totalAmount, prefix: '¥', color: 'var(--accent)' },
-        { label: '放款总额', value: o.totalLoan, prefix: '¥', color: 'var(--accent)' },
         { label: '待审商品', value: o.pendingProduct, color: 'var(--accent2)' }
       ]
     case 'FUNDER':

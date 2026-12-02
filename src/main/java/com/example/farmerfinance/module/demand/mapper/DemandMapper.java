@@ -47,6 +47,11 @@ public interface DemandMapper {
     int updateStatus(@Param("id") String id, @Param("status") Integer status);
 
     /**
+     * 编辑需求：改动内容后重新进入审核队列（audit_status 归 0）
+     */
+    int update(Demand demand);
+
+    /**
      * 后台审核列表，auditStatus 为空查全部，带发布人昵称
      */
     List<Demand> selectForAdmin(@Param("auditStatus") Integer auditStatus,

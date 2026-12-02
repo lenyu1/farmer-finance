@@ -63,6 +63,56 @@ public class DemandService {
             throw new BusinessException("请求参数不能为空");
         }
 
+        Demand demand = buildDemand(body);
+        demand.setId(IdUtil.next("D"));
+        demand.setUserId(publisher.getId());
+        demand.setStatus(0);
+        demand.setAuditStatus(0);
+        demand.setCreatedAt(LocalDateTime.now());
+
+        demandMapper.insert(demand);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", demand.getId());
+        data.put("title", demand.getTitle());
+        data.put("statusText", "待审核");
+        data.put("createdAt", demand.getCreatedAt().format(DT));
+        return data;
+    }
+
+    /**
+     * 编辑需求：发布人本人修改后重新提交，重新进入审核队列
+     */
+    @Transactional
+    public Map<String, Object> update(String userId, String id, Map<String, Object> body) {
+        User user = requireUser(userId);
+        Demand exist = requireOwn(user.getId(), id);
+
+        Demand demand = buildDemand(body);
+        demand.setId(exist.getId());
+        demand.setUserId(user.getId());
+
+        int rows = demandMapper.update(demand);
+        if (rows == 0) {
+            throw new BusinessException("修改失败，请稍后重试");
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", demand.getId());
+        data.put("title", demand.getTitle());
+        data.put("statusText", "待审核");
+        data.put("createdAt", exist.getCreatedAt() == null ? "" : exist.getCreatedAt().format(DT));
+        return data;
+    }
+
+    /**
+     * 从表单 body 解析并构建需求对象（含字段校验）
+     */
+    private Demand buildDemand(Map<String, Object> body) {
+        if (body == null) {
+            throw new BusinessException("请求参数不能为空");
+        }
+
         String title = text(body.get("title"));
         if (title.length() < 2) {
             throw new BusinessException("需求标题至少 2 个字");
@@ -94,8 +144,6 @@ public class DemandService {
         LocalDate deadline = parseDeadline(body.get("deadline"));
 
         Demand demand = new Demand();
-        demand.setId(IdUtil.next("D"));
-        demand.setUserId(publisher.getId());
         demand.setTitle(title);
         demand.setCategory(category);
         demand.setContent(content);
@@ -103,18 +151,7 @@ public class DemandService {
         demand.setUnit(unit);
         demand.setExpectPrice(expectPrice);
         demand.setDeadline(deadline);
-        demand.setStatus(0);
-        demand.setAuditStatus(0);
-        demand.setCreatedAt(LocalDateTime.now());
-
-        demandMapper.insert(demand);
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("id", demand.getId());
-        data.put("title", demand.getTitle());
-        data.put("statusText", "待审核");
-        data.put("createdAt", demand.getCreatedAt().format(DT));
-        return data;
+        return demand;
     }
 
     /**
@@ -297,6 +334,7 @@ public class DemandService {
         item.put("statusText", statusText(d.getStatus()));
         item.put("auditStatus", d.getAuditStatus());
         item.put("auditStatusText", auditStatusText(d.getAuditStatus()));
+        item.put("auditRemark", d.getAuditRemark() == null ? "" : d.getAuditRemark());
         item.put("publisherName", d.getPublisherName() == null ? "平台用户" : d.getPublisherName());
         item.put("createdAt", d.getCreatedAt() == null ? "" : d.getCreatedAt().format(DT));
         return item;

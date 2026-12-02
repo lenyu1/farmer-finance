@@ -74,6 +74,17 @@ public class DemandController {
     }
 
     /**
+     * 编辑需求：发布人本人修改后重新提交，重新进入审核队列
+     */
+    @PutMapping("/{id}")
+    public Result<Map<String, Object>> update(
+            @PathVariable("id") String id,
+            @RequestBody(required = false) Map<String, Object> body,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return Result.ok("需求已重新提交审核", demandService.update(userId, id, body));
+    }
+
+    /**
      * 关闭需求
      */
     @PutMapping("/{id}/close")

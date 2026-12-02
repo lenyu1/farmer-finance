@@ -75,6 +75,22 @@
         WHERE id = #{id}
     </update>
 
+    <!-- 编辑需求：改动内容后重新进入审核队列 -->
+    <update id="update" parameterType="com.example.farmerfinance.module.demand.entity.Demand">
+        UPDATE `demand`
+        SET title = #{title},
+            content = #{content},
+            category = #{category},
+            quantity = #{quantity},
+            unit = #{unit},
+            expect_price = #{expectPrice},
+            deadline = #{deadline},
+            audit_status = 0,
+            audit_remark = NULL,
+            audited_at = NULL
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
     <!-- 后台审核列表：带发布人昵称，按发布时间倒序 -->
     <select id="selectForAdmin" resultType="com.example.farmerfinance.module.demand.entity.Demand">
         SELECT

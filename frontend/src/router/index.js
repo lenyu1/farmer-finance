@@ -73,6 +73,12 @@ const routes = [
         meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '发布需求' }
       },
       {
+        path: 'demands/:id/edit',
+        name: 'demandUpdate',
+        component: () => import('../views/demand/DemandPublish.vue'),
+        meta: { roles: ['FARMER', 'INVESTOR', 'FUNDER', 'EXPERT', 'ADMIN'], title: '修改需求' }
+      },
+      {
         path: 'demand/:id',
         name: 'demandDetail',
         component: () => import('../views/demand/DemandDetail.vue'),

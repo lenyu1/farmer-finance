@@ -3,7 +3,8 @@
     <button class="back" @click="goBack">← 返回需求大厅</button>
 
     <div class="widget form">
-      <div class="form-title">发布需求</div>
+      <div class="form-title">{{ editId ? '修改需求' : '发布需求' }}</div>
+      <p v-if="editId" class="edit-tip">修改后会重新提交平台审核，审核期间不在需求大厅展示</p>
 
       <label class="field">
         <span class="k">需求标题 <i>*</i></span>
@@ -52,22 +53,25 @@
       </label>
 
       <button class="btn btn-primary submit" :disabled="submitting" @click="submit">
-        {{ submitting ? '发布中…' : '发布需求' }}
+        {{ submitting ? (editId ? '提交中…' : '发布中…') : (editId ? '重新提交审核' : '发布需求') }}
       </button>
     </div>
   </div>
 </template>
 
 <script setup>
-import { reactive, ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { reactive, ref, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { toast } from '../../utils/toast'
-import { publishDemand } from '../../api/demand'
+import { publishDemand, updateDemand, getDemand } from '../../api/demand'
 import { unitsFor } from '../../config/unit'
 
 const router = useRouter()
+const route = useRoute()
 const cats = ['粮食', '蔬菜', '水果', '禽畜', '水产']
 const submitting = ref(false)
+
+const editId = ref(route.params.id || '')
 
 const form = reactive({
   title: '',
@@ -85,6 +89,23 @@ function goBack() {
   router.push('/demands')
 }
 
+async function loadForEdit() {
+  if (!editId.value) return
+  try {
+    const d = await getDemand(editId.value)
+    form.title = d.title || ''
+    form.category = d.category || ''
+    form.quantity = d.quantity != null ? String(d.quantity) : ''
+    form.unit = d.unit || ''
+    form.expectPrice = d.expectPrice != null ? String(d.expectPrice) : ''
+    form.deadline = d.deadline || ''
+    form.content = d.content || ''
+  } catch (e) {
+    toast(e.message || '加载失败', 'error')
+    router.replace('/demands')
+  }
+}
+
 async function submit() {
   if (!form.title.trim()) return toast('请填写需求标题', 'warn')
   if (!form.category) return toast('请选择品类', 'warn')
@@ -92,25 +113,34 @@ async function submit() {
   if (!form.unit) return toast('请选择数量单位', 'warn')
   if (!form.content.trim()) return toast('请填写需求说明', 'warn')
 
+  const payload = {
+    title: form.title.trim(),
+    category: form.category,
+    quantity: Number(form.quantity),
+    unit: form.unit,
+    expectPrice: form.expectPrice ? Number(form.expectPrice) : undefined,
+    deadline: form.deadline || undefined,
+    content: form.content.trim()
+  }
+
   submitting.value = true
   try {
-    await publishDemand({
-      title: form.title.trim(),
-      category: form.category,
-      quantity: Number(form.quantity),
-      unit: form.unit,
-      expectPrice: form.expectPrice ? Number(form.expectPrice) : undefined,
-      deadline: form.deadline || undefined,
-      content: form.content.trim()
-    })
-    toast('需求已提交，等待平台审核', 'success')
+    if (editId.value) {
+      await updateDemand(editId.value, payload)
+      toast('需求已重新提交审核', 'success')
+    } else {
+      await publishDemand(payload)
+      toast('需求已提交，等待平台审核', 'success')
+    }
     router.push('/demands')
   } catch (e) {
-    toast(e.message || '发布失败', 'error')
+    toast(e.message || (editId.value ? '提交失败' : '发布失败'), 'error')
   } finally {
     submitting.value = false
   }
 }
+
+onMounted(loadForEdit)
 </script>
 
 <style scoped>
@@ -141,6 +171,15 @@ async function submit() {
   margin-bottom: 20px;
   font-size: 16px;
   font-weight: 700;
+}
+
+.edit-tip {
+  margin: -12px 0 18px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: #c76b00;
+  background: #fff3e0;
+  border-radius: var(--radius-sm);
 }
 
 .field {

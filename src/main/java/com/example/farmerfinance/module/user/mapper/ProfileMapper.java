@@ -41,6 +41,11 @@ public interface ProfileMapper {
     Map<String, Object> selectReviewSummary(@Param("userId") String userId);
 
     /**
+     * 专家发布的文章统计：已发布文章数 + 阅读量总和
+     */
+    Map<String, Object> selectExpertArticleStats(@Param("userId") String userId);
+
+    /**
      * 最近几条评价，带评论人昵称、身份与商品名
      */
     List<Map<String, Object>> selectRecentReviews(@Param("userId") String userId,

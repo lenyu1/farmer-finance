@@ -246,6 +246,10 @@ public class UserService {
             stats.add(stat("finishedCount", "已完成订单", intValue(sell.get("finishedCount")), "单"));
             stats.add(stat("finishedAmount", "累计成交额", moneyValue(sell.get("finishedAmount")), "元"));
             stats.add(stat("avgScore", "商品评分", scoreValue(review.get("avgScore")), "分"));
+        } else if ("EXPERT".equals(target.getRole())) {
+            Map<String, Object> article = safe(profileMapper.selectExpertArticleStats(target.getId()));
+            stats.add(stat("articleCount", "发布文章", intValue(article.get("articleCount")), "篇"));
+            stats.add(stat("viewSum", "阅读量", intValue(article.get("viewSum")), "次"));
         } else {
             Map<String, Object> buy = safe(profileMapper.selectBuyStats(target.getId()));
             stats.add(stat("buyCount", "采购订单", intValue(buy.get("buyCount")), "单"));

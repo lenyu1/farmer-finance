@@ -33,6 +33,13 @@ export function getDemand(id) {
 }
 
 /**
+ * 编辑需求，只能改自己的；内容改动后重新进入审核队列
+ */
+export function updateDemand(id, data) {
+  return http.put('/api/demand/' + id, data)
+}
+
+/**
  * 关闭需求
  */
 export function closeDemand(id) {

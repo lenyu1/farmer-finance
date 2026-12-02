@@ -65,6 +65,15 @@
           AND p.user_id = #{userId}
     </select>
 
+    <!-- 专家发布的文章统计：已发布文章数 + 阅读量总和（status=1 已发布） -->
+    <select id="selectExpertArticleStats" resultType="java.util.Map">
+        SELECT COUNT(*)                     AS `articleCount`,
+               COALESCE(SUM(view_count), 0) AS `viewSum`
+        FROM `agc_knowledge`
+        WHERE user_id = #{userId}
+          AND status = 1
+    </select>
+
     <select id="selectRecentReviews" resultType="java.util.Map">
         SELECT c.id          AS `id`,
                c.score       AS `score`,

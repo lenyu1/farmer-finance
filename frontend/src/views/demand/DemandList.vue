@@ -58,6 +58,12 @@
         <div class="meta">数量 {{ fmtQty(d.quantity) }} {{ d.unit || '' }}<template v-if="d.expectPrice != null"> · 期望 ≤ <b class="price">{{ fmtPrice(d.expectPrice) }}</b> 元</template></div>
         <div class="meta" v-if="tab === 'mine'">需求状态：{{ d.statusText }}</div>
         <div class="meta" v-if="d.deadline">交付 {{ d.deadline }} 前</div>
+
+        <div v-if="tab === 'mine' && d.auditStatus === 2" class="reject-box">
+          <div v-if="d.auditRemark" class="reject-reason">驳回原因：{{ d.auditRemark }}</div>
+          <button class="act act-resubmit" @click.stop="onResubmit(d)">修改后重新提交</button>
+        </div>
+
         <div class="foot">
           <span>{{ d.publisherName }}</span>
           <span>{{ shortTime(d.createdAt) }}</span>
@@ -149,6 +155,10 @@ function goDetail(d) {
 
 function goPublish() {
   router.push('/demands/new')
+}
+
+function onResubmit(d) {
+  router.push('/demands/' + d.id + '/edit')
 }
 
 async function onClose(d) {
@@ -450,6 +460,36 @@ onMounted(load)
 
 .act-danger:hover {
   border-color: #a32d2d;
+}
+
+.reject-box {
+  margin-top: 10px;
+  padding: 9px 10px;
+  background: #fcebeb;
+  border-radius: var(--radius-sm);
+}
+
+.reject-reason {
+  font-size: 12px;
+  color: #a32d2d;
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+
+.act-resubmit {
+  display: block;
+  width: 100%;
+  height: 30px;
+  font-size: 12px;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.act-resubmit:hover {
+  filter: brightness(0.95);
 }
 
 .retry {
