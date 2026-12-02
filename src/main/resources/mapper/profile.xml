@@ -2,7 +2,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <!--
-    个人主页的跨表统计：商品、订单、评论都只读。
+    个人主页的跨表统计：商品、订单、评论、需求、融资、预约都只读，
+    只有主页评价的写入与软删除是写操作。
     返回 Map 时 MyBatis 不会做下划线转驼峰，所以这里统一用反引号驼峰别名。
 -->
 <mapper namespace="com.example.farmerfinance.module.user.mapper.ProfileMapper">
@@ -48,6 +49,7 @@
 
     <select id="selectBuyStats" resultType="java.util.Map">
         SELECT COUNT(CASE WHEN order_status IN (1, 2, 3) THEN 1 END)                 AS `buyCount`,
+               COUNT(CASE WHEN order_status = 3 THEN 1 END)                          AS `finishedCount`,
                COALESCE(SUM(CASE WHEN order_status IN (1, 2, 3) THEN total_amount END), 0) AS `buyAmount`
         FROM `order`
         WHERE buyer_id = #{userId}
@@ -92,6 +94,270 @@
           AND p.user_id = #{userId}
         ORDER BY c.created_at DESC
         LIMIT #{limit}
+    </select>
+
+    <!-- ============================ 待办 ============================ -->
+
+    <select id="countSellerToShip" resultType="int">
+        SELECT COUNT(*)
+        FROM `order`
+        WHERE seller_id = #{userId}
+          AND order_status = 1
+    </select>
+
+    <select id="countBuyerToReceive" resultType="int">
+        SELECT COUNT(*)
+        FROM `order`
+        WHERE buyer_id = #{userId}
+          AND order_status = 2
+    </select>
+
+    <select id="countUnreadMessage" resultType="int">
+        SELECT COUNT(*)
+        FROM `message`
+        WHERE receiver_id = #{userId}
+          AND status = 0
+          AND deleted_by_receiver = 0
+    </select>
+
+    <!-- ========================= 投资方：采购需求 ========================= -->
+
+    <!-- status：0待响应/1已匹配/2已关闭；只展示审核通过的 -->
+    <select id="selectDemands" resultType="java.util.Map">
+        SELECT d.id                          AS `id`,
+               d.title                       AS `title`,
+               COALESCE(d.category, '')      AS `category`,
+               d.quantity                    AS `quantity`,
+               COALESCE(d.unit, '')          AS `unit`,
+               d.expect_price                AS `expectPrice`,
+               d.deadline                    AS `deadline`,
+               d.status                      AS `status`,
+               d.audit_status                AS `auditStatus`,
+               d.created_at                  AS `createdAt`
+        FROM `demand` d
+        WHERE d.user_id = #{userId}
+          AND d.audit_status = 1
+        ORDER BY (d.status = 0) DESC, d.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectDemandStats" resultType="java.util.Map">
+        SELECT COUNT(*)                                          AS `total`,
+               COUNT(CASE WHEN status = 0 THEN 1 END)            AS `active`,
+               COUNT(CASE WHEN status = 1 THEN 1 END)            AS `matched`,
+               COUNT(CASE WHEN audit_status = 0 THEN 1 END)      AS `pendingAudit`
+        FROM `demand`
+        WHERE user_id = #{userId}
+    </select>
+
+    <!-- ========================= 资金方：审核与放款 ========================= -->
+
+    <!--
+        放款口径：finance_record 里 is_agree='是' 且已写 lend_time 的记录；
+        investor_id 存的是放款方（资金方）ID。
+        在贷余额 = 放款金额 - 已还金额，排除已还清（repay_status=2）。
+    -->
+    <select id="selectFunderStats" resultType="java.util.Map">
+        SELECT
+            (SELECT COUNT(*) FROM `finance_apply` WHERE audit_status = 0)                AS `pending`,
+            (SELECT COUNT(*) FROM `finance_apply` WHERE audit_status = 1)                AS `waitingLend`,
+            (SELECT COALESCE(SUM(amount), 0)
+               FROM `finance_record`
+              WHERE investor_id = #{userId}
+                AND is_agree = '是'
+                AND lend_time IS NOT NULL
+                AND YEAR(lend_time) = YEAR(CURDATE()))                                   AS `yearLent`,
+            (SELECT COALESCE(SUM(amount - repay_amount), 0)
+               FROM `finance_record`
+              WHERE investor_id = #{userId}
+                AND is_agree = '是'
+                AND repay_status IN (0, 1, 3))                                           AS `outstanding`,
+            (SELECT COUNT(*)
+               FROM `finance_record`
+              WHERE investor_id = #{userId}
+                AND is_agree = '是'
+                AND repay_status = 3)                                                    AS `overdueCount`,
+            (SELECT COALESCE(SUM(amount - repay_amount), 0)
+               FROM `finance_record`
+              WHERE investor_id = #{userId}
+                AND is_agree = '是'
+                AND repay_status = 3)                                                    AS `overdueAmount`,
+            (SELECT COUNT(*)
+               FROM `finance_record`
+              WHERE investor_id = #{userId}
+                AND is_agree = '是')                                                     AS `recordCount`,
+            (SELECT COUNT(DISTINCT user_id)
+               FROM `finance_apply`
+              WHERE audit_status IN (3, 4))                                              AS `servedFarmers`,
+            (SELECT COALESCE(ROUND(AVG(DATEDIFF(updated_at, created_at)), 1), 0)
+               FROM `finance_apply`
+              WHERE audit_status IN (1, 3, 4)
+                AND updated_at IS NOT NULL)                                              AS `avgDays`,
+            (SELECT COUNT(*) FROM `finance_apply` WHERE audit_status IN (1, 3, 4))        AS `passed`,
+            (SELECT COUNT(*) FROM `finance_apply` WHERE audit_status = 2)                 AS `rejected`
+    </select>
+
+    <!-- 待审队列：等得最久的排最前 -->
+    <select id="selectPendingFinance" resultType="java.util.Map">
+        SELECT a.id                       AS `id`,
+               a.apply_no                 AS `applyNo`,
+               a.amount                   AS `amount`,
+               a.term_months              AS `termMonths`,
+               a.purpose                  AS `purpose`,
+               a.repay_type               AS `repayType`,
+               a.created_at               AS `createdAt`,
+               DATEDIFF(NOW(), a.created_at) AS `waitDays`,
+               COALESCE(u.name, '农户')    AS `userName`,
+               COALESCE(u.location, '')    AS `userLocation`
+        FROM `finance_apply` a
+        JOIN `user` u ON u.id = a.user_id
+        WHERE a.audit_status = 0
+        ORDER BY a.created_at ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- ========================= 专家：预约与文章 ========================= -->
+
+    <!-- status：0待确认/1已确认/2已完成/3已取消 -->
+    <select id="selectExpertAppointStats" resultType="java.util.Map">
+        SELECT COUNT(CASE WHEN status = 0 THEN 1 END)                      AS `pending`,
+               COUNT(CASE WHEN status IN (0, 1)
+                           AND appoint_time &gt;= #{weekStart}
+                           AND appoint_time &lt; #{weekEnd} THEN 1 END)     AS `weekCount`,
+               COUNT(CASE WHEN status = 2 THEN 1 END)                      AS `done`,
+               COUNT(CASE WHEN status = 3 THEN 1 END)                      AS `cancelled`
+        FROM `appoint`
+        WHERE expert_id = #{userId}
+          AND deleted_by_expert = 0
+    </select>
+
+    <select id="selectExpertAppoints" resultType="java.util.Map">
+        SELECT a.id                        AS `id`,
+               a.appoint_time              AS `appointTime`,
+               a.duration                  AS `duration`,
+               COALESCE(a.topic, '')       AS `topic`,
+               a.status                    AS `status`,
+               COALESCE(a.remark, '')      AS `remark`,
+               a.created_at                AS `createdAt`,
+               COALESCE(u.name, '农户')     AS `userName`,
+               u.id                        AS `userId`,
+               COALESCE(u.location, '')    AS `userLocation`
+        FROM `appoint` a
+        JOIN `user` u ON u.id = a.user_id
+        WHERE a.expert_id = #{userId}
+          AND a.deleted_by_expert = 0
+          AND a.status IN (0, 1)
+          AND a.appoint_time &gt;= #{from}
+        ORDER BY a.appoint_time ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectExpertArticles" resultType="java.util.Map">
+        SELECT k.id            AS `id`,
+               k.title         AS `title`,
+               COALESCE(k.category, '') AS `category`,
+               k.view_count    AS `viewCount`,
+               k.created_at    AS `createdAt`
+        FROM `agc_knowledge` k
+        WHERE k.user_id = #{userId}
+          AND k.status = 1
+        ORDER BY k.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- ========================= 主页评价 ========================= -->
+
+    <select id="selectProfileReviewSummary" resultType="java.util.Map">
+        SELECT COALESCE(ROUND(AVG(score), 1), 0) AS `avgScore`,
+               COUNT(*)                          AS `cnt`
+        FROM `comment`
+        WHERE target_type = 'USER'
+          AND target_id = #{userId}
+          AND status = 1
+          AND score IS NOT NULL
+    </select>
+
+    <select id="selectProfileReviews" resultType="java.util.Map">
+        SELECT c.id                    AS `id`,
+               c.score                 AS `score`,
+               COALESCE(c.content, '') AS `content`,
+               c.created_at            AS `createdAt`,
+               COALESCE(u.name, '用户') AS `userName`,
+               u.role                  AS `userRole`,
+               u.id                    AS `userId`
+        FROM `comment` c
+        JOIN `user` u ON u.id = c.user_id
+        WHERE c.target_type = 'USER'
+          AND c.target_id = #{userId}
+          AND c.status = 1
+        ORDER BY c.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countTodayProfileComment" resultType="int">
+        SELECT COUNT(*)
+        FROM `comment`
+        WHERE target_type = 'USER'
+          AND user_id = #{fromId}
+          AND target_id = #{targetId}
+          AND status = 1
+          AND created_at &gt;= CURDATE()
+    </select>
+
+    <insert id="insertProfileComment">
+        INSERT INTO `comment` (id, user_id, target_type, target_id, content, score, status, created_at)
+        VALUES (#{id}, #{fromId}, 'USER', #{targetId}, #{content}, #{score}, 1, NOW())
+    </insert>
+
+    <update id="softDeleteComment">
+        UPDATE `comment`
+        SET status = 0,
+            deleted_by = #{adminId},
+            deleted_at = NOW()
+        WHERE id = #{id}
+          AND status = 1
+    </update>
+
+    <select id="selectCommentById" resultType="java.util.Map">
+        SELECT id          AS `id`,
+               user_id     AS `userId`,
+               target_type AS `targetType`,
+               target_id   AS `targetId`,
+               COALESCE(content, '') AS `content`,
+               status      AS `status`
+        FROM `comment`
+        WHERE id = #{id}
+    </select>
+
+    <!-- ========================= 管理员 ========================= -->
+
+    <select id="countPendingKnowledge" resultType="int">
+        SELECT COUNT(*)
+        FROM `agc_knowledge`
+        WHERE status = 0
+    </select>
+
+    <select id="countPendingProduct" resultType="int">
+        SELECT COUNT(*)
+        FROM `product`
+        WHERE audit_status = 0
+    </select>
+
+    <select id="countPendingDemand" resultType="int">
+        SELECT COUNT(*)
+        FROM `demand`
+        WHERE audit_status = 0
+    </select>
+
+    <select id="selectRoleCounts" resultType="java.util.Map">
+        SELECT role       AS `role`,
+               COUNT(*)   AS `cnt`
+        FROM `user`
+        GROUP BY role
+    </select>
+
+    <select id="countAllUsers" resultType="int">
+        SELECT COUNT(*) FROM `user`
     </select>
 
 </mapper>

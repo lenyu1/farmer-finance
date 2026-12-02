@@ -4,6 +4,8 @@ import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.common.result.Result;
 import com.example.farmerfinance.common.util.FileUtil;
 import com.example.farmerfinance.module.product.mapper.ProductImageMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,6 +32,8 @@ import java.util.Set;
 @RestController
 @RequestMapping("/api/upload")
 public class UploadController {
+
+    private static final Logger log = LoggerFactory.getLogger(UploadController.class);
 
     /** 单张原图上限 5MB，application.properties 里的 10MB 是更外层的兜底 */
     private static final long MAX_SIZE = 5L * 1024 * 1024;
@@ -93,6 +97,7 @@ public class UploadController {
         } catch (BusinessException e) {
             throw e;
         } catch (IOException e) {
+            log.warn("图片保存失败 userId={} name={} size={}", userId, file.getOriginalFilename(), file.getSize(), e);
             return Result.fail("图片保存失败，请稍后重试");
         } finally {
             if (tmp != null && tmp.exists() && !tmp.delete()) {
@@ -144,6 +149,7 @@ public class UploadController {
             data.put("size", file.getSize());
             return Result.ok("上传成功", data);
         } catch (IOException e) {
+            log.warn("文档保存失败 userId={} name={} size={}", userId, file.getOriginalFilename(), file.getSize(), e);
             return Result.fail("文件保存失败，请稍后重试");
         } finally {
             if (tmp != null && tmp.exists() && !tmp.delete()) {

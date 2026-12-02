@@ -170,7 +170,8 @@ const TYPES = [
 const loading = ref(true)
 const error = ref('')
 const days = ref(30)
-const type = ref('sale')
+// 投资方只采购不卖货，默认看支出；其余角色默认看收入
+const type = ref(role.value === 'INVESTOR' ? 'purchase' : 'sale')
 const data = ref(null)
 
 const trendRef = ref(null)

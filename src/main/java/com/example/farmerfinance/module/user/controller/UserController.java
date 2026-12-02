@@ -3,6 +3,7 @@ package com.example.farmerfinance.module.user.controller;
 import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.common.result.Result;
 import com.example.farmerfinance.module.user.service.UserService;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -87,5 +88,29 @@ public class UserController {
             @RequestBody(required = false) Map<String, Object> body,
             @RequestHeader(value = "X-User-Id", required = false) String userId) {
         return Result.ok("资料已更新", userService.updateProfile(userId, body));
+    }
+
+    /**
+     * 在别人主页写一条评价
+     * 只有农户能评价投资方 / 资金方 / 专家，每人每天对同一个人最多 2 条
+     * 入参：{ "content": "放款很快", "score": 5 }
+     */
+    @PostMapping("/{id}/comment")
+    public Result<Map<String, Object>> writeComment(
+            @PathVariable("id") String id,
+            @RequestBody(required = false) Map<String, Object> body,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        return Result.ok("评价已发布", userService.writeComment(userId, id, body));
+    }
+
+    /**
+     * 管理员删除主页评价（软删除，保留删除人与时间）
+     */
+    @DeleteMapping("/comment/{id}")
+    public Result<Object> deleteComment(
+            @PathVariable("id") String id,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        userService.deleteComment(userId, id);
+        return Result.ok("评价已删除", null);
     }
 }

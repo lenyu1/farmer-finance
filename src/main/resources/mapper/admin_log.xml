@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.farmerfinance.module.user.mapper.AdminLogMapper">
+
+    <insert id="insert">
+        INSERT INTO `admin_log` (id, admin_id, action, target_type, target_id, target_name, reason, created_at)
+        VALUES (#{id}, #{adminId}, #{action}, #{targetType}, #{targetId}, #{targetName}, #{reason}, NOW())
+    </insert>
+
+    <select id="selectRecent" resultType="java.util.Map">
+        SELECT l.id                        AS `id`,
+               l.action                    AS `action`,
+               COALESCE(l.target_type, '') AS `targetType`,
+               COALESCE(l.target_name, '') AS `targetName`,
+               COALESCE(l.reason, '')      AS `reason`,
+               l.created_at                AS `createdAt`,
+               COALESCE(u.name, '管理员')   AS `adminName`
+        FROM `admin_log` l
+        LEFT JOIN `user` u ON u.id = l.admin_id
+        ORDER BY l.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

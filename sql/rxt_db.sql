@@ -343,18 +343,40 @@ CREATE TABLE IF NOT EXISTS `finance_record` (
 CREATE TABLE IF NOT EXISTS `comment` (
   `id`          VARCHAR(20)  NOT NULL COMMENT '评论ID',
   `user_id`     VARCHAR(20)  NOT NULL COMMENT '评论人ID',
-  `target_type` VARCHAR(20)  NOT NULL COMMENT 'KNOWLEDGE知识/PRODUCT商品/ORDER订单',
+  `target_type` VARCHAR(20)  NOT NULL COMMENT 'KNOWLEDGE知识/PRODUCT商品/ORDER订单/USER个人主页',
   `target_id`   VARCHAR(20)  NOT NULL COMMENT '评论对象ID',
   `content`     VARCHAR(500) NOT NULL COMMENT '评论内容',
   `score`       TINYINT      DEFAULT NULL COMMENT '评分，1~5分',
   `parent_id`   VARCHAR(20)  DEFAULT NULL COMMENT '父评论ID，为空表示顶层评论',
   `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '1正常显示/0已隐藏',
+  `deleted_by`  VARCHAR(20)  DEFAULT NULL COMMENT '删除人ID，管理员软删除时写入',
+  `deleted_at`  DATETIME     DEFAULT NULL COMMENT '删除时间',
   `created_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '评论时间',
   PRIMARY KEY (`id`),
   KEY `idx_comment_target` (`target_type`, `target_id`),
   KEY `idx_comment_user_id` (`user_id`),
   CONSTRAINT `fk_comment_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='评论表';
+
+-- ---------------------------------------------------------------------
+-- 5.15.1 管理员操作日志表
+-- 审核商品/需求、删除评价、启用禁用账号都写一条，
+-- 管理员个人主页的「最近管理动作」读这张表，也是处理争议时的追责依据
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `admin_log` (
+  `id`          VARCHAR(20)  NOT NULL COMMENT '日志ID',
+  `admin_id`    VARCHAR(20)  NOT NULL COMMENT '操作人ID',
+  `action`      VARCHAR(30)  NOT NULL COMMENT '动作：商品通过/商品驳回/需求通过/需求驳回/删除评价/启用账号/禁用账号',
+  `target_type` VARCHAR(20)  DEFAULT NULL COMMENT 'product/demand/comment/user',
+  `target_id`   VARCHAR(20)  DEFAULT NULL COMMENT '目标对象ID',
+  `target_name` VARCHAR(100) DEFAULT NULL COMMENT '目标名称快照，便于直接展示',
+  `reason`      VARCHAR(200) DEFAULT NULL COMMENT '审核意见或删除理由',
+  `created_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_admin_log_created_at` (`created_at`),
+  KEY `idx_admin_log_admin_id` (`admin_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='管理员操作日志';
 
 -- ---------------------------------------------------------------------
 -- 5.16 商品图片表
@@ -490,6 +512,15 @@ INSERT INTO `wallet` (id, user_id, balance, frozen_amount, pay_password, created
 ('W261123231000006', 'U261123231000006', 0.00, 0.00, NULL, NOW(), NOW()),
 ('W261123231000007', 'U261123231000007', 0.00, 0.00, NULL, NOW(), NOW()),
 ('W261123231000008', 'U261123231000008', 0.00, 0.00, NULL, NOW(), NOW());
+
+-- 资金方是放款方，钱包余额就是放款资金池。
+-- 不预置额度的话，资金方点「放款」会直接提示「余额不足」，
+-- 而单笔充值上限只有 5 万，超过 5 万的申请要反复充值才能放出去。
+INSERT IGNORE INTO `wallet` (id, user_id, balance, frozen_amount, pay_password, created_at, updated_at)
+SELECT CONCAT('W', SUBSTRING(u.id, 2)), u.id, 2000000.00, 0.00, NULL, NOW(), NOW()
+FROM `user` u
+WHERE u.role = 'FUNDER'
+  AND NOT EXISTS (SELECT 1 FROM `wallet` w WHERE w.user_id = u.id);
 
 -- ---------------------------------------------------------------------
 
@@ -1086,3 +1117,34 @@ INSERT IGNORE INTO `announcement` (id, title, content, is_top, status, publisher
 ('AN0000000000000003', '农产品质量与发货提醒',
  '发布货源请如实填写规格与库存；买家付款后请及时发货，确认收货后货款自动进入卖家钱包。如遇纠纷可在消息中心协商。',
  0, 1, 'U0000000000000004', '2026-11-25 15:00:00', NULL);
+
+-- ---------------------------------------------------------------------
+-- 6.8 个人主页评价（target_type = 'USER'，直接挂在被评价人的主页上）
+-- 与商品评价区分开：主页评分的口径只统计这一批，避免同一笔交易被算两次
+-- ---------------------------------------------------------------------
+INSERT IGNORE INTO `comment` (id, user_id, target_type, target_id, content, score, parent_id, status, created_at) VALUES
+('M261120100000001', 'U0000000000000101', 'USER', 'U0000000000000301',
+ '稻瘟病那篇写得很实用，按您说的时间打的药，控制住了。', 5, NULL, 1, '2026-11-20 10:12:00'),
+('M261121100000002', 'U0000000000000102', 'USER', 'U0000000000000301',
+ '约的 60 分钟，讲了 40 分钟就结束了，有些问题没问完。', 3, NULL, 1, '2026-11-21 16:40:00'),
+('M261122100000003', 'U0000000000000001', 'USER', 'U0000000000000301',
+ '连阴雨之后怎么防，讲得很清楚，照着做没再烂根。', 5, NULL, 1, '2026-11-22 09:05:00'),
+('M261123100000004', 'U0000000000000101', 'USER', 'U0000000000000002',
+ '采购量稳定，结款也及时，合作两年了。', 5, NULL, 1, '2026-11-23 14:20:00'),
+('M261124100000005', 'U0000000000000102', 'USER', 'U0000000000000002',
+ '验收的时候没怎么压价，比较省心。', 5, NULL, 1, '2026-11-24 11:30:00'),
+('M261125100000006', 'U261116141104469', 'USER', 'U0000000000000002',
+ '第一次合作，下单前问得比较细，量也压得低。', 4, NULL, 1, '2026-11-25 15:10:00'),
+('M261126100000007', 'U0000000000000101', 'USER', 'U261113131500001',
+ '放款比说好的晚了两天，其他都还好。', 4, NULL, 1, '2026-11-26 09:40:00'),
+('M261127100000008', 'U0000000000000102', 'USER', 'U261113131500001',
+ '额度批了 8 万，但要求追加担保人，找了半个月才凑齐。', 3, NULL, 1, '2026-11-27 17:05:00'),
+('M261128100000009', 'U261116141104469', 'USER', 'U261113131500001',
+ '上门看了果园，材料一次说清，没来回跑。', 5, NULL, 1, '2026-11-28 10:00:00');
+
+-- 管理员操作日志：管理员主页「最近管理动作」
+INSERT IGNORE INTO `admin_log` (id, admin_id, action, target_type, target_id, target_name, reason, created_at) VALUES
+('AL26120100000001', 'U0000000000000004', '商品通过', 'product', 'P0000000000000101', '赣南脐橙', NULL, '2026-12-01 09:20:00'),
+('AL26120100000002', 'U0000000000000004', '需求驳回', 'demand', 'D0000000000000001', '大量收购早稻', '数量与单位不匹配，请重新填写', '2026-12-01 11:05:00'),
+('AL26120100000003', 'U0000000000000004', '删除评价', 'comment', 'M261116230731233', '666', '与业务无关的灌水内容', '2026-12-02 09:15:00'),
+('AL26120100000004', 'U0000000000000004', '商品驳回', 'product', 'P0000000000000105', '散养土鸡蛋', '缺少质检证明', '2026-12-02 14:30:00');

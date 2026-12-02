@@ -1,0 +1,681 @@
+/* ============================================================
+   个人主页各角色面板的共用样式
+   骨架仍是「名片 → 四个数字 → 左右两栏 → 主页管理」，
+   这里只负责两栏里的内容，颜色全部取自 index.css 的变量。
+   ============================================================ */
+
+.pf-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.pf-grid.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pf-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* ---------- 通用 ---------- */
+
+.pf-note {
+  margin-bottom: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink3);
+}
+
+.pf-empty {
+  padding: 24px 12px;
+  text-align: center;
+  background: #FAF7F0;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.pf-empty-t {
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.pf-empty-s {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.pf-empty .pf-btn {
+  margin-top: 10px;
+}
+
+.pf-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.pf-link {
+  font-size: 11px;
+  color: var(--ink3);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.pf-link:hover {
+  color: var(--accent);
+}
+
+.pf-btn {
+  height: 30px;
+  padding: 0 13px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--ink2);
+  background: transparent;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 0.18s, color 0.18s;
+}
+
+.pf-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pf-btn.solid {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.pf-btn.solid:hover {
+  opacity: 0.88;
+}
+
+.pf-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pf-tag {
+  flex: none;
+  padding: 1px 7px;
+  font-size: 10px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.pf-tag.on {
+  color: var(--accent3);
+  background: #E7F1E9;
+}
+
+.pf-tag.warn {
+  color: #B8590C;
+  background: #FCE9DC;
+}
+
+.pf-tag.off {
+  color: var(--ink3);
+  background: var(--surface2);
+}
+
+.pf-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 货源 ---------- */
+
+.pf-goods-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pf-goods {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  padding: 8px 9px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 0.18s;
+}
+
+.pf-goods:hover {
+  border-color: #C9C0AC;
+}
+
+.pf-goods-cover {
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 700;
+  border-radius: 6px;
+}
+
+.pf-goods-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pf-goods-main {
+  min-width: 0;
+}
+
+.pf-goods-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-goods-sub {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--ink3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-goods-price {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.pf-goods-price i {
+  font-size: 10px;
+  font-weight: 400;
+  font-style: normal;
+  color: var(--ink3);
+}
+
+/* ---------- 列表行（需求 / 申请 / 预约 / 文章） ---------- */
+
+.pf-list {
+  list-style: none;
+}
+
+.pf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px 92px;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.pf-row:first-child {
+  padding-top: 0;
+}
+
+.pf-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.pf-row-main {
+  min-width: 0;
+}
+
+.pf-row-t {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-row-s {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--ink3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-row-side {
+  text-align: right;
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.pf-row-side b {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+
+.pf-row-side b.accent {
+  color: var(--accent);
+}
+
+.pf-row-end {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* 访客视角：需求单行四列 */
+.pf-row.wide {
+  grid-template-columns: minmax(0, 1fr) 96px 92px 44px;
+}
+
+.pf-row.wide .pf-row-side.date {
+  text-align: right;
+}
+
+/* 资金方待审队列 */
+.pf-queue-wait {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.pf-queue-wait.calm {
+  color: var(--ink3);
+  font-weight: 400;
+}
+
+/* 专家预约 */
+.pf-appoint .pf-row {
+  grid-template-columns: minmax(0, 1fr) 108px 60px;
+}
+
+.pf-appoint-time {
+  font-size: 12px;
+  color: var(--ink2);
+  text-align: right;
+}
+
+.pf-appoint-time small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--ink3);
+}
+
+/* 文章 */
+.pf-article .pf-row {
+  grid-template-columns: minmax(0, 1fr) 62px 48px;
+}
+
+/* ---------- 待办 ---------- */
+
+.pf-todo {
+  list-style: none;
+}
+
+.pf-todo li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0 7px;
+  border-bottom: 1px solid #EFEAE0;
+}
+
+.pf-todo li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.pf-todo-main {
+  min-width: 0;
+}
+
+.pf-todo-main b {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.pf-todo-main span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink3);
+}
+
+.pf-todo-num {
+  flex: none;
+  min-width: 18px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.pf-todo-num.zero {
+  font-weight: 400;
+  color: var(--ink3);
+}
+
+/* ---------- 评价 ---------- */
+
+.pf-score {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.pf-score b {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.pf-stars {
+  display: flex;
+  gap: 2px;
+}
+
+.pf-star {
+  font-size: 12px;
+  color: var(--border);
+}
+
+.pf-star.on {
+  color: var(--accent2);
+}
+
+.pf-score small {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--ink3);
+}
+
+.pf-reviews {
+  list-style: none;
+}
+
+.pf-review {
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.pf-review:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.pf-rv-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.pf-rv-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.pf-rv-name:hover {
+  color: var(--accent);
+}
+
+.pf-rv-role {
+  padding: 0 4px;
+  font-size: 10px;
+  background: var(--surface2);
+  border-radius: 3px;
+}
+
+.pf-rv-score {
+  color: var(--accent2);
+}
+
+.pf-rv-time {
+  margin-left: auto;
+}
+
+.pf-rv-del {
+  margin-left: 8px;
+  padding: 0;
+  font-size: 10px;
+  font-family: inherit;
+  color: #C0503A;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.pf-rv-del:hover {
+  text-decoration: underline;
+}
+
+.pf-rv-text {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ink2);
+}
+
+.pf-rv-goods {
+  display: inline-block;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--ink3);
+  cursor: pointer;
+}
+
+.pf-rv-goods:hover {
+  color: var(--accent);
+}
+
+/* 写评价 */
+.pf-write {
+  margin-bottom: 12px;
+  padding: 10px;
+  background: #FAF7F0;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.pf-write textarea {
+  width: 100%;
+  min-height: 54px;
+  padding: 7px 9px;
+  font-size: 12px;
+  line-height: 1.6;
+  font-family: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+  resize: none;
+}
+
+.pf-write textarea:focus {
+  border-color: var(--accent2);
+}
+
+.pf-write-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.pf-write-score {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pf-write-score i {
+  font-size: 13px;
+  font-style: normal;
+  color: var(--border);
+  cursor: pointer;
+}
+
+.pf-write-score i.on {
+  color: var(--accent2);
+}
+
+.pf-write-tip {
+  font-size: 10px;
+  color: var(--ink3);
+}
+
+.pf-write-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------- 管理动作 ---------- */
+
+.pf-log {
+  list-style: none;
+}
+
+.pf-log li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.pf-log li:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.pf-log-action {
+  flex: none;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 18px;
+  border-radius: 3px;
+  background: var(--surface2);
+  color: var(--ink2);
+}
+
+.pf-log-action.on {
+  color: var(--accent3);
+  background: #E7F1E9;
+}
+
+.pf-log-action.warn {
+  color: #B8590C;
+  background: #FCE9DC;
+}
+
+.pf-log-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.pf-log-main b {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.pf-log-main span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.pf-log-time {
+  flex: none;
+  font-size: 10px;
+  color: var(--ink3);
+}
+
+/* ---------- 用户构成 ---------- */
+
+.pf-bars {
+  list-style: none;
+}
+
+.pf-bars li {
+  padding: 8px 0;
+}
+
+.pf-bar-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.pf-bar-top b {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.pf-bar-track {
+  height: 4px;
+  margin-top: 6px;
+  background: #EFEAE0;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.pf-bar-fill {
+  height: 100%;
+  background: #C9C0AC;
+  border-radius: 2px;
+}
+
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 900px) {
+  .pf-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-goods-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

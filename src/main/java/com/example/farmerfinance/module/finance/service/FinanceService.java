@@ -43,6 +43,13 @@ public class FinanceService {
     /** 还款方式白名单，与数据库 finance_apply.repay_type 一致 */
     private static final Set<String> REPAY_TYPES = Set.of("等额本息", "到期还本", "按季付息");
 
+    /**
+     * 单笔申请金额上限。
+     * 数据库字段是 decimal(12,2)，上限 9999999999.99；
+     * 这里取其十分之一作为业务兜底，避免超出字段精度时抛 SQL 异常变成 500。
+     */
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999.99");
+
     /** 列表一次返回上限 */
     private static final int LIMIT = 200;
 
@@ -605,6 +612,9 @@ public class FinanceService {
         }
         if (value.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException("申请金额需大于 0");
+        }
+        if (value.compareTo(MAX_AMOUNT) > 0) {
+            throw new BusinessException("单笔申请金额不能超过 999,999,999.99 元");
         }
         if (value.stripTrailingZeros().scale() > 2) {
             throw new BusinessException("申请金额最多两位小数");

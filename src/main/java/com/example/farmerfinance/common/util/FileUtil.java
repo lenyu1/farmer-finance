@@ -177,7 +177,14 @@ public final class FileUtil {
      * 用 JDK 自带的 ImageIO 实现，不引入第三方依赖
      */
     private static void writeCompressed(File source, File target) throws IOException {
-        BufferedImage src = ImageIO.read(source);
+        BufferedImage src;
+        try {
+            src = ImageIO.read(source);
+        } catch (IOException e) {
+            // 扩展名是 jpg/png，但内容并不是一张能解码的图片（截断、改后缀、下载未完成）
+            // 这种情况重试同一张图也不会成功，要给用户一个能指导下一步的提示
+            throw new BusinessException("图片无法识别或已损坏，请换一张原图重试");
+        }
         if (src == null) {
             // 扩展名是 jpg/png，但内容解不出图像，说明是伪造或损坏的文件
             throw new BusinessException("图片格式不支持或文件已损坏");

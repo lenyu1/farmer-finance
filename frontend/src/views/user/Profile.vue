@@ -31,7 +31,9 @@
     <template v-else-if="profile">
       <!-- 名片 -->
       <section class="hero widget">
-        <div class="avatar" :class="'r-' + profile.role">{{ profile.avatar }}</div>
+        <div class="avatar" :class="'r-' + profile.role">
+          {{ profile.privateAccount ? '管理' : profile.avatar }}
+        </div>
 
         <div class="hero-main">
           <div class="name-row">
@@ -42,7 +44,7 @@
           </div>
 
           <p class="hero-intro" :class="{ dim: !profile.intro }">
-            {{ profile.intro || '这位用户还没有填写简介' }}
+            {{ profile.intro || introPlaceholder }}
           </p>
 
           <div class="hero-meta">
@@ -52,6 +54,10 @@
             <span class="sep">·</span>
             <span class="meta-item mono">{{ phoneText }}</span>
             <span v-if="!phoneVisible" class="meta-tip">已打码</span>
+            <template v-if="ownerNote">
+              <span class="sep">·</span>
+              <span class="meta-item">{{ ownerNote }}</span>
+            </template>
           </div>
         </div>
 
@@ -80,165 +86,29 @@
       </p>
 
       <!-- 四个数字 -->
-      <div class="stat-row" :class="{ two: profile.stats.length <= 2 }">
+      <div class="stat-row" :class="{ three: profile.stats.length === 3, two: profile.stats.length <= 2 }">
         <div v-for="s in profile.stats" :key="s.key" class="stat">
           <div class="stat-k">{{ s.label }}</div>
           <div class="stat-v mono">
             {{ fmtValue(s) }}<span v-if="s.unit" class="unit">{{ s.unit }}</span>
           </div>
+          <div v-if="s.sub" class="stat-sub">{{ s.sub }}</div>
         </div>
       </div>
 
-      <div class="body-grid">
-        <!-- 农户看货源，其他身份只看总体数据 -->
-        <section class="widget panel">
-          <div class="widget-title">
-            <span>{{ isFarmer ? '在售商品' : profile.privateAccount ? '账号信息' : '业务概览' }}</span>
-            <small v-if="isFarmer && profile.products.length" class="plain">
-              最近上架 {{ profile.products.length }} 种
-            </small>
-          </div>
+      <!-- 角色面板 -->
+      <component :is="panelComp" :profile="profile" :owner="canManage" @refresh="load" />
 
-          <template v-if="isFarmer">
-            <div v-if="!profile.products.length" class="empty-box">
-              <p class="empty-t">目前没有在售的货源</p>
-              <p class="empty-s">货源审核通过后会出现在这里</p>
-              <button
-                v-if="canManage"
-                class="btn btn-ghost btn-sm"
-                @click="router.push('/my-products/new')"
-              >
-                去发布货源
-              </button>
-            </div>
-
-            <div v-else class="goods-grid">
-              <article
-                v-for="p in profile.products"
-                :key="p.id"
-                class="goods"
-                @click="router.push('/product/' + p.id)"
-              >
-                <div class="goods-cover" :style="coverStyle(p.category)">
-                  <img v-if="p.cover" :src="p.cover" alt="" @error="$event.target.remove()" />
-                  <span v-else class="goods-mark">{{ categoryMark(p.category) }}</span>
-                </div>
-                <div class="goods-main">
-                  <div class="goods-name">{{ p.name }}</div>
-                  <div class="goods-sub">{{ p.category }} · 库存 {{ p.stock }} {{ p.unit }}</div>
-                </div>
-                <div class="goods-price mono">
-                  ¥{{ money(p.price) }}<span class="per">/{{ p.unit }}</span>
-                </div>
-              </article>
-            </div>
-          </template>
-
-          <template v-else-if="profile.privateAccount">
-            <p class="ov-note">管理员账号不参与平台交易，没有公开的业务数据。</p>
-            <div class="ov-list">
-              <div class="ov-row"><span>平台身份</span><b>平台管理员</b></div>
-              <div class="ov-row"><span>加入时间</span><b class="mono">{{ profile.joinedAt || '—' }}</b></div>
-              <div class="ov-row"><span>在平台时长</span><b class="mono">{{ profile.joinedDays }} 天</b></div>
-              <div class="ov-row"><span>主页可见性</span><b>仅自己可见</b></div>
-            </div>
-          </template>
-
-          <template v-else>
-            <p class="ov-note">平台只公开总体数据，不展示具体业务明细。</p>
-            <div class="ov-list">
-              <div class="ov-row"><span>平台身份</span><b>{{ roleText }}</b></div>
-              <div class="ov-row"><span>加入时间</span><b class="mono">{{ profile.joinedAt || '—' }}</b></div>
-              <div class="ov-row"><span>在平台时长</span><b class="mono">{{ profile.joinedDays }} 天</b></div>
-              <div class="ov-row"><span>在售货源</span><b>非农户身份，无货源</b></div>
-            </div>
-          </template>
-        </section>
-
-        <!-- 评价 -->
-        <section class="widget panel">
-          <div class="widget-title">
-            <span>收到的评价</span>
-            <small v-if="profile.review.count" class="plain">{{ profile.review.count }} 条</small>
-          </div>
-
-          <div v-if="!profile.review.count" class="empty-box">
-            <p class="empty-t">还没有收到评价</p>
-            <p class="empty-s">买家确认收货后可以对商品做出评价</p>
-          </div>
-
-          <template v-else>
-            <div class="score-head">
-              <div class="score-num mono">{{ Number(profile.review.avgScore).toFixed(1) }}</div>
-              <div class="score-side">
-                <div class="stars">
-                  <span
-                    v-for="n in 5"
-                    :key="n"
-                    class="star"
-                    :class="{ on: n <= Math.round(profile.review.avgScore) }"
-                  >★</span>
-                </div>
-                <div class="score-sub">
-                  满分 5 分 · 共 {{ profile.review.count }} 条商品评价
-                </div>
-              </div>
-            </div>
-
-            <ul class="review-list">
-              <li v-for="r in profile.review.items" :key="r.id" class="review">
-                <div class="rv-top">
-                  <span
-                    class="rv-user"
-                    :class="{ linkable: r.userRole !== 'ADMIN' }"
-                    @click="goUser(r)"
-                  >{{ r.userName }}</span>
-                  <span class="rv-role">{{ roleName(r.userRole) }}</span>
-                  <span class="rv-score mono">{{ r.score }} 分</span>
-                  <span class="rv-time mono">{{ formatDate(r.createdAt) }}</span>
-                </div>
-                <p class="rv-text">{{ r.content }}</p>
-                <div class="rv-goods" @click="router.push('/product/' + r.productId)">
-                  {{ r.productName }} ›
-                </div>
-              </li>
-            </ul>
-          </template>
-        </section>
-      </div>
-
-      <!-- 管理区只有本人能看到，预览时同样隐藏 -->
+      <!-- 主页管理只有本人能看到，预览时同样隐藏 -->
       <section v-if="canManage" class="manage">
         <div class="manage-title">主页管理</div>
         <div class="manage-grid">
-          <button class="m-item" @click="openEdit">
-            <b>编辑资料</b>
-            <span>昵称、简介、所在地区</span>
-          </button>
-          <button class="m-item" @click="router.push('/wallet')">
-            <b>我的钱包</b>
-            <span>余额与收支流水</span>
-          </button>
-          <button
-            class="m-item"
-            @click="router.push(profile.role === 'ADMIN' ? '/admin/products' : '/orders')"
-          >
-            <b>{{ profile.role === 'ADMIN' ? '商品审核' : '我的订单' }}</b>
-            <span>{{ profile.role === 'ADMIN' ? '货源审核与上下架' : '买入与卖出的交易' }}</span>
-          </button>
-          <button class="m-item" @click="router.push('/messages')">
-            <b>消息</b>
-            <span>与买家、卖家的会话</span>
+          <button v-for="m in manageItems" :key="m.title" class="m-item" @click="router.push(m.path)">
+            <b>{{ m.title }}</b>
+            <span>{{ m.desc }}</span>
           </button>
         </div>
-        <p class="manage-note">
-          <template v-if="profile.privateAccount">
-            管理员主页只对你自己可见，其他账号打开会看到「未开放个人主页」；手机号同样不会外露。
-          </template>
-          <template v-else>
-            主页对所有人可见；手机号只有你自己能看到完整值，访客看到的是中间四位打码的号码。
-          </template>
-        </p>
+        <p class="manage-note">{{ manageNote }}</p>
       </section>
     </template>
 
@@ -266,7 +136,7 @@
             v-model="form.intro"
             rows="3"
             maxlength="120"
-            placeholder="介绍主营品类、经营年限、合作方式"
+            :placeholder="introPlaceholder"
           ></textarea>
           <span class="f-count">{{ form.intro.length }}/120</span>
         </label>
@@ -292,6 +162,12 @@ import { getUser, setUser, roleName } from '../../utils/auth'
 import { openChat } from '../../utils/chat'
 import { toast } from '../../utils/toast'
 
+import PanelFarmer from '../../components/profile/PanelFarmer.vue'
+import PanelInvestor from '../../components/profile/PanelInvestor.vue'
+import PanelFunder from '../../components/profile/PanelFunder.vue'
+import PanelExpert from '../../components/profile/PanelExpert.vue'
+import PanelAdmin from '../../components/profile/PanelAdmin.vue'
+
 const route = useRoute()
 const router = useRouter()
 
@@ -309,7 +185,6 @@ const form = ref({ name: '', intro: '', location: '' })
 /** 本人 = 后端返回 isSelf；管理区还要排除「他人视角」预览 */
 const isSelf = computed(() => !!(profile.value && profile.value.isSelf))
 const canManage = computed(() => isSelf.value && !previewAsVisitor.value)
-const isFarmer = computed(() => profile.value && profile.value.role === 'FARMER')
 const roleText = computed(() => roleName(profile.value && profile.value.role))
 
 /**
@@ -323,26 +198,80 @@ const phoneText = computed(() => {
   return canManage.value ? phone : maskPhone(phone)
 })
 
-const CAT_STYLE = {
-  粮食: { bg: 'linear-gradient(135deg,#F4EBD7,#E3D3AC)', ink: '#8A6A2F', mark: '粮' },
-  蔬菜: { bg: 'linear-gradient(135deg,#E8F1E3,#CDE3C3)', ink: '#2D7A4F', mark: '蔬' },
-  水果: { bg: 'linear-gradient(135deg,#FCE9DC,#F5CFB4)', ink: '#B8590C', mark: '果' },
-  禽畜: { bg: 'linear-gradient(135deg,#F8EBDD,#EAD2BB)', ink: '#95602C', mark: '禽' },
-  水产: { bg: 'linear-gradient(135deg,#E5EFF5,#C7DDE9)', ink: '#2D5D7A', mark: '水' }
+/** 名片上按角色给一句自己看得懂的说明 */
+const ownerNote = computed(() => {
+  if (!profile.value) return ''
+  if (profile.value.privateAccount) return '平台账号'
+  const map = {
+    FARMER: '农户',
+    INVESTOR: '采购方',
+    FUNDER: '资金方',
+    EXPERT: '农业专家'
+  }
+  return map[profile.value.role] || ''
+})
+
+const introPlaceholder = computed(() => {
+  const role = profile.value && profile.value.role
+  if (role === 'FARMER') return '介绍主营品类、经营年限、合作方式'
+  if (role === 'INVESTOR') return '介绍常购品类、采购规模、结算方式'
+  if (role === 'FUNDER') return '介绍机构背景、放款产品与时效'
+  if (role === 'EXPERT') return '介绍擅长领域、从业年限、能解决什么问题'
+  return '介绍一下自己'
+})
+
+/** 五套角色面板，外层骨架完全一致 */
+const panelComp = computed(() => {
+  const role = profile.value && profile.value.role
+  if (role === 'FARMER') return PanelFarmer
+  if (role === 'INVESTOR') return PanelInvestor
+  if (role === 'FUNDER') return PanelFunder
+  if (role === 'EXPERT') return PanelExpert
+  return PanelAdmin
+})
+
+/** 主页管理四格：不同角色通向不同位置 */
+const MANAGE = {
+  FARMER: [
+    { title: '我的货源', desc: '在售、库存与上下架', path: '/my-products' },
+    { title: '我的订单', desc: '卖出与买入的交易', path: '/orders' },
+    { title: '融资申请', desc: '提交申请与查看进度', path: '/finance/apply' },
+    { title: '我的钱包', desc: '余额与收支流水', path: '/wallet' }
+  ],
+  INVESTOR: [
+    { title: '采购需求', desc: '发布需求与查看响应', path: '/demands' },
+    { title: '我的订单', desc: '采购订单与确认收货', path: '/orders' },
+    { title: '我的钱包', desc: '余额与收支流水', path: '/wallet' },
+    { title: '数据看板', desc: '采购与成交走势', path: '/stats' }
+  ],
+  FUNDER: [
+    { title: '融资审核', desc: '待审申请与放款', path: '/finance/audit' },
+    { title: '数据看板', desc: '放款规模与风险指标', path: '/stats' },
+    { title: '我的钱包', desc: '余额与收支流水', path: '/wallet' },
+    { title: '消息', desc: '与农户的会话', path: '/messages' }
+  ],
+  EXPERT: [
+    { title: '预约管理', desc: '确认、改期与完成', path: '/appoints/my' },
+    { title: '我的文章', desc: '发布与编辑技术文章', path: '/knowledge' },
+    { title: '数据看板', desc: '阅读量与咨询数据', path: '/stats' },
+    { title: '消息', desc: '与农户的会话', path: '/messages' }
+  ],
+  ADMIN: [
+    { title: '商品审核', desc: '货源审核与上下架', path: '/admin/products' },
+    { title: '需求审核', desc: '采购需求审核', path: '/admin/demands' },
+    { title: '用户管理', desc: '启用与禁用账号', path: '/admin/users' },
+    { title: '公告管理', desc: '平台公告发布', path: '/admin/announcements' }
+  ]
 }
 
-function themeOf(category) {
-  return CAT_STYLE[category] || CAT_STYLE['蔬菜']
-}
+const manageItems = computed(() => MANAGE[profile.value && profile.value.role] || MANAGE.FARMER)
 
-function coverStyle(category) {
-  const t = themeOf(category)
-  return { background: t.bg, color: t.ink }
-}
-
-function categoryMark(category) {
-  return themeOf(category).mark
-}
+const manageNote = computed(() => {
+  if (profile.value && profile.value.privateAccount) {
+    return '管理员主页只对你自己可见，其他账号打开会看到「未开放个人主页」；手机号同样不会外露。'
+  }
+  return '主页对所有人可见；手机号只有你自己能看到完整值，访客看到的是中间四位打码的号码。'
+})
 
 function money(v) {
   return Number(v || 0).toFixed(2)
@@ -350,7 +279,9 @@ function money(v) {
 
 function fmtValue(stat) {
   if (stat.unit === '元') return money(stat.value)
-  if (stat.unit === '分') return Number(stat.value || 0).toFixed(1)
+  if (stat.unit === '分' || stat.unit === '万元' || stat.unit === '%') {
+    return Number(stat.value || 0).toFixed(1)
+  }
   return stat.value
 }
 
@@ -359,11 +290,6 @@ function maskPhone(phone) {
   // 已经是打码值（139****0202）就不再处理
   if (phone.includes('*')) return phone
   return phone.slice(0, 3) + '****' + phone.slice(-4)
-}
-
-function formatDate(raw) {
-  if (!raw) return ''
-  return String(raw).replace('T', ' ').slice(0, 10)
 }
 
 function goBack() {
@@ -379,7 +305,6 @@ async function load() {
   error.value = ''
   closed.value = false
   notFound.value = false
-  previewAsVisitor.value = false
 
   const id = route.params.id
   try {
@@ -406,13 +331,6 @@ function contact() {
     name: profile.value.name,
     roleText: roleText.value
   })
-}
-
-/** 评价里的评论人：管理员不生成跳转，避免暴露入口 */
-function goUser(review) {
-  if (!review || !review.userId) return
-  if (review.userRole === 'ADMIN') return
-  router.push('/u/' + review.userId)
 }
 
 function openEdit() {
@@ -471,9 +389,17 @@ async function saveEdit() {
   }
 }
 
-watch(() => route.params.id, load)
+watch(
+  () => route.params.id,
+  () => {
+    previewAsVisitor.value = false
+    load()
+  }
+)
 onMounted(load)
 </script>
+
+<style src="../../styles/profile-panels.css"></style>
 
 <style scoped>
 .profile-page {
@@ -631,6 +557,8 @@ onMounted(load)
 
 .avatar.r-ADMIN {
   background: linear-gradient(135deg, #8A8478, #5C574E);
+  font-size: 18px;
+  letter-spacing: 1px;
 }
 
 .hero-main {
@@ -750,6 +678,10 @@ onMounted(load)
   margin: 12px 0;
 }
 
+.stat-row.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .stat-row.two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -780,269 +712,10 @@ onMounted(load)
   color: var(--ink3);
 }
 
-/* ---------- 两栏 ---------- */
-
-.body-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 12px;
-}
-
-.panel .widget-title {
-  margin-bottom: 12px;
-}
-
-.widget-title .plain {
-  cursor: default;
-  color: var(--ink3);
-}
-
-.widget-title .plain:hover {
-  text-decoration: none;
-}
-
-/* 货源 */
-
-.goods-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.goods {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-  padding: 9px 10px;
-  background: var(--surface);
-  border: 1.5px solid var(--border);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: border-color 0.18s;
-}
-
-.goods:hover {
-  border-color: #C9C0AC;
-}
-
-.goods-cover {
-  width: 48px;
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 6px;
-}
-
-.goods-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.goods-mark {
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.goods-main {
-  min-width: 0;
-}
-
-.goods-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.goods-sub {
-  margin-top: 3px;
-  font-size: 11px;
-  color: var(--ink3);
-}
-
-.goods-price {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--accent);
-  white-space: nowrap;
-}
-
-.goods-price .per {
-  font-size: 10px;
-  font-weight: 400;
-  color: var(--ink3);
-}
-
-/* 业务概览 */
-
-.ov-note {
-  margin-bottom: 10px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--ink3);
-}
-
-.ov-list {
-  border-top: 1px dashed var(--border);
-}
-
-.ov-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  font-size: 12px;
-  color: var(--ink3);
-  border-bottom: 1px dashed var(--border);
-}
-
-.ov-row:last-child {
-  border-bottom: none;
-}
-
-.ov-row b {
-  font-weight: 400;
-  color: var(--ink2);
-}
-
-/* 空状态 */
-
-.empty-box {
-  padding: 26px 12px;
-  text-align: center;
-  background: #FAF7F0;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.empty-t {
-  font-size: 13px;
-  color: var(--ink2);
-}
-
-.empty-s {
+.stat-sub {
   margin-top: 5px;
-  font-size: 12px;
-  color: var(--ink3);
-}
-
-.empty-box .btn {
-  margin-top: 12px;
-}
-
-/* 评价 */
-
-.score-head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px dashed var(--border);
-}
-
-.score-num {
-  font-size: 32px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--accent);
-}
-
-.stars {
-  display: flex;
-  gap: 2px;
-}
-
-.star {
-  font-size: 13px;
-  color: var(--border);
-}
-
-.star.on {
-  color: var(--accent2);
-}
-
-.score-sub {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--ink3);
-}
-
-.review-list {
-  list-style: none;
-}
-
-.review {
-  padding: 12px 0;
-  border-bottom: 1px dashed var(--border);
-}
-
-.review:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-.rv-top {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 11px;
-  color: var(--ink3);
-}
-
-.rv-user {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink2);
-}
-
-.rv-user.linkable {
-  cursor: pointer;
-}
-
-.rv-user.linkable:hover {
-  color: var(--accent);
-}
-
-.rv-role {
-  padding: 0 4px;
   font-size: 10px;
   color: var(--ink3);
-  background: var(--surface2);
-  border-radius: 3px;
-}
-
-.rv-score {
-  color: var(--accent2);
-}
-
-.rv-time {
-  margin-left: auto;
-}
-
-.rv-text {
-  margin-top: 6px;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--ink2);
-}
-
-.rv-goods {
-  display: inline-block;
-  margin-top: 6px;
-  font-size: 11px;
-  color: var(--ink3);
-  cursor: pointer;
-}
-
-.rv-goods:hover {
-  color: var(--accent);
 }
 
 /* ---------- 主页管理 ---------- */
@@ -1198,11 +871,8 @@ onMounted(load)
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 900px) {
-  .body-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .stat-row {
+  .stat-row,
+  .stat-row.three {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1230,10 +900,6 @@ onMounted(load)
 
   .hero-actions .btn {
     flex: 1;
-  }
-
-  .goods-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .hero-name {

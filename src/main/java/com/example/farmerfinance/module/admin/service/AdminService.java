@@ -8,6 +8,7 @@ import com.example.farmerfinance.module.product.entity.Product;
 import com.example.farmerfinance.module.product.mapper.ProductImageMapper;
 import com.example.farmerfinance.module.product.mapper.ProductMapper;
 import com.example.farmerfinance.module.user.entity.User;
+import com.example.farmerfinance.module.user.mapper.AdminLogMapper;
 import com.example.farmerfinance.module.user.mapper.UserMapper;
 import org.springframework.stereotype.Service;
 
@@ -36,15 +37,27 @@ public class AdminService {
     private final ProductImageMapper productImageMapper;
     private final UserMapper userMapper;
     private final DemandMapper demandMapper;
+    private final AdminLogMapper adminLogMapper;
 
     public AdminService(ProductMapper productMapper,
                         ProductImageMapper productImageMapper,
                         UserMapper userMapper,
-                        DemandMapper demandMapper) {
+                        DemandMapper demandMapper,
+                        AdminLogMapper adminLogMapper) {
         this.productMapper = productMapper;
         this.productImageMapper = productImageMapper;
         this.userMapper = userMapper;
         this.demandMapper = demandMapper;
+        this.adminLogMapper = adminLogMapper;
+    }
+
+    /**
+     * 记一条管理动作，个人主页的「最近管理动作」读这张表
+     */
+    private void log(String adminId, String action, String targetType,
+                     String targetId, String targetName, String reason) {
+        adminLogMapper.insert(com.example.farmerfinance.common.util.IdUtil.next("AL"),
+                adminId, action, targetType, targetId, targetName, reason);
     }
 
     /**
@@ -155,6 +168,8 @@ public class AdminService {
         if (rows == 0) {
             throw new BusinessException("审核失败，请稍后重试");
         }
+        log(userId, auditStatus == 1 ? "商品通过" : "商品驳回", "product",
+                product.getId(), product.getName(), remark.isEmpty() ? null : remark);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", product.getId());
@@ -258,6 +273,8 @@ public class AdminService {
         }
 
         userMapper.updateStatus(target.getId(), status);
+        log(admin.getId(), status == 1 ? "启用账号" : "禁用账号", "user",
+                target.getId(), target.getName(), null);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", target.getId());
@@ -322,6 +339,8 @@ public class AdminService {
         }
 
         demandMapper.updateAudit(d.getId(), auditStatus, remark.isEmpty() ? null : remark, LocalDateTime.now());
+        log(userId, auditStatus == 1 ? "需求通过" : "需求驳回", "demand",
+                d.getId(), d.getTitle(), remark.isEmpty() ? null : remark);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", d.getId());

@@ -27,6 +27,33 @@
     <div class="two-col">
       <!-- 左：在售商品 -->
       <div id="goods" class="main-col">
+        <!-- 搜索商品 -->
+        <div class="search-bar">
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5" />
+              <path d="M10.4 10.4 L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+            <input
+              v-model="keywordInput"
+              class="search-input"
+              type="text"
+              maxlength="30"
+              aria-label="搜索商品"
+              placeholder="搜索商品名或农户，如：脐橙"
+              @keyup.enter="applySearch"
+              @keydown.esc="clearSearch"
+            />
+            <button v-if="keywordInput" class="search-clear" title="清空" @click="clearSearch">×</button>
+          </div>
+          <button class="search-btn" @click="applySearch">搜索</button>
+        </div>
+
+        <div v-if="keyword" class="search-tip">
+          正在搜索「{{ keyword }}」
+          <span class="search-tip-clear" @click="clearSearch">清除</span>
+        </div>
+
         <div class="goods-head">
           <div class="cats">
             <span
@@ -41,6 +68,7 @@
           </div>
           <span class="goods-count">
             <template v-if="loading">正在加载货源…</template>
+            <template v-else-if="keyword">找到 {{ products.length }} 件</template>
             <template v-else>{{ products.length }} 件 · 最新上架在前</template>
           </span>
         </div>
@@ -100,9 +128,11 @@
         <div v-else class="widget">
           <p class="empty">
             {{
-              activeCat === '全部'
-                ? '还没有在售货源，农户发布并通过平台审核后会出现在这里'
-                : '该品类暂时没有在售商品'
+              keyword
+                ? `没有找到「${keyword}」相关的在售商品，换个词试试`
+                : activeCat === '全部'
+                  ? '还没有在售货源，农户发布并通过平台审核后会出现在这里'
+                  : '该品类暂时没有在售商品'
             }}
           </p>
         </div>
@@ -274,13 +304,42 @@ const products = ref([])
 const loading = ref(true)
 const error = ref('')
 
-/** 切品类时向后端重新取，避免只筛当前这一页 */
+/* 搜索：keywordInput 是输入框里的字，keyword 是真正提交给后端的词 */
+const keywordInput = ref('')
+const keyword = ref('')
+let searchTimer = null
+
+/** 输入停顿 400ms 再查，避免每敲一个字都发请求 */
+watch(keywordInput, (val) => {
+  if (searchTimer) clearTimeout(searchTimer)
+  const next = val.trim()
+  if (next === keyword.value) return
+  searchTimer = setTimeout(() => {
+    keyword.value = next
+  }, 400)
+})
+
+/** 回车或点按钮立即生效 */
+function applySearch() {
+  if (searchTimer) clearTimeout(searchTimer)
+  keyword.value = keywordInput.value.trim()
+}
+
+function clearSearch() {
+  if (searchTimer) clearTimeout(searchTimer)
+  keywordInput.value = ''
+  if (keyword.value !== '') keyword.value = ''
+  else load()
+}
+
+/** 切品类、改搜索词时向后端重新取，避免只筛当前这一页 */
 async function load() {
   loading.value = true
   error.value = ''
   try {
     const data = await listProducts({
-      category: activeCat.value === '全部' ? '' : activeCat.value
+      category: activeCat.value === '全部' ? '' : activeCat.value,
+      keyword: keyword.value
     })
     products.value = Array.isArray(data) ? data : []
   } catch (e) {
@@ -291,7 +350,7 @@ async function load() {
   }
 }
 
-watch(activeCat, load)
+watch([activeCat, keyword], load)
 
 const CAT_STYLE = {
   粮食: { bg: 'linear-gradient(135deg,#F4EBD7,#E3D3AC)', ink: '#8A6A2F', mark: '粮' },
@@ -634,6 +693,112 @@ onMounted(() => {
 }
 
 /* 商品区 */
+/* 搜索商品 */
+.search-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.search-box {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.18s;
+}
+
+.search-box:focus-within {
+  border-color: var(--accent);
+}
+
+.search-icon {
+  position: absolute;
+  left: 12px;
+  width: 15px;
+  height: 15px;
+  color: var(--ink3);
+  pointer-events: none;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 34px 0 36px;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.search-input::placeholder {
+  color: var(--ink3);
+}
+
+.search-clear {
+  position: absolute;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--ink3);
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.search-clear:hover {
+  color: var(--ink);
+  background: var(--surface2);
+}
+
+.search-btn {
+  height: 40px;
+  padding: 0 20px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: opacity 0.16s;
+}
+
+.search-btn:hover {
+  opacity: 0.88;
+}
+
+.search-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -2px 0 10px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.search-tip-clear {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.search-tip-clear:hover {
+  text-decoration: underline;
+}
+
 .goods-head {
   display: flex;
   align-items: center;

@@ -8,10 +8,6 @@ export function register(data) {
   return http.post('/api/user/register', data)
 }
 
-export function me() {
-  return http.get('/api/user/me')
-}
-
 /**
  * 某个人的个人主页（他人视角）
  * 管理员主页会返回 code=403「该用户未开放个人主页」
@@ -32,4 +28,19 @@ export function getMyProfile() {
  */
 export function updateProfile(data) {
   return http.put('/api/user/profile', data)
+}
+
+/**
+ * 在别人主页写一条评价
+ * 只有农户能评价投资方 / 资金方 / 专家，每人每天最多 2 条
+ */
+export function writeComment(targetId, data) {
+  return http.post(`/api/user/${targetId}/comment`, data)
+}
+
+/**
+ * 管理员删除主页评价
+ */
+export function deleteComment(commentId) {
+  return http.del(`/api/user/comment/${commentId}`)
 }

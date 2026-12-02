@@ -12,6 +12,7 @@
           class="input-item"
           type="number"
           min="0.01"
+          max="999999999.99"
           step="0.01"
           placeholder="如 80000"
         />
@@ -161,6 +162,7 @@ function removeMaterial(i) {
 
 async function submit() {
   if (!form.amount) return toast('请填写申请金额', 'warn')
+  if (Number(form.amount) > 999999999.99) return toast('单笔申请金额不能超过 999,999,999.99 元', 'warn')
   if (!form.termMonths) return toast('请选择融资期限', 'warn')
   if (!form.repayType) return toast('请选择还款方式', 'warn')
   if (!form.bankId) return toast('请选择意向银行', 'warn')
