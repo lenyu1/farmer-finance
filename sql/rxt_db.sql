@@ -454,5 +454,45 @@ CREATE TABLE IF NOT EXISTS `finance_repay` (
 
 
 -- =====================================================================
+-- 附：老库升级（幂等，可重复执行）
+--   本文件用 CREATE TABLE IF NOT EXISTS 建表，已存在的表不会被补列。
+--   若库建于本期之前（缺还款日 / 结清时间），执行到此处会补齐这两列；
+--   全新库执行时下列语句自动跳过，不产生任何改动。
+-- =====================================================================
+
+SET @has_due_date := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'finance_apply'
+      AND COLUMN_NAME = 'due_date'
+);
+SET @ddl := IF(@has_due_date = 0,
+    'ALTER TABLE `finance_apply`
+       ADD COLUMN `due_date` DATE DEFAULT NULL
+       COMMENT ''应还日期，放款时按 放款日+融资期限 计算''
+       AFTER `term_months`,
+       ADD KEY `idx_finance_apply_due_date` (`due_date`)',
+    'DO 0');
+PREPARE s1 FROM @ddl;
+EXECUTE s1;
+DEALLOCATE PREPARE s1;
+
+SET @has_settled := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'finance_record'
+      AND COLUMN_NAME = 'settled_at'
+);
+SET @ddl2 := IF(@has_settled = 0,
+    'ALTER TABLE `finance_record`
+       ADD COLUMN `settled_at` DATETIME DEFAULT NULL
+       COMMENT ''结清时间，剩余应还为 0 时写入，为空表示未结清''
+       AFTER `repay_status`',
+    'DO 0');
+PREPARE s2 FROM @ddl2;
+EXECUTE s2;
+DEALLOCATE PREPARE s2;
+
+-- =====================================================================
 -- 表结构结束：本文件不含任何数据库数据
 -- =====================================================================
