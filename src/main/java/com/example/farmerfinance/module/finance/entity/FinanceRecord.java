@@ -34,6 +34,9 @@ public class FinanceRecord {
     /** 0未还款/1部分还款/2已还清/3已逾期 */
     private Integer repayStatus;
 
+    /** 结清时间，剩余应还为 0 时写入，为空表示未结清 */
+    private LocalDateTime settledAt;
+
     /** 记录时间 */
     private LocalDateTime createdAt;
 
@@ -118,5 +121,13 @@ public class FinanceRecord {
 
     public void setRemark(String remark) {
         this.remark = remark;
+    }
+
+    public LocalDateTime getSettledAt() {
+        return settledAt;
+    }
+
+    public void setSettledAt(LocalDateTime settledAt) {
+        this.settledAt = settledAt;
     }
 }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.farmerfinance.module.finance.mapper.FinanceRepayMapper">
+
+    <insert id="insert" parameterType="com.example.farmerfinance.module.finance.entity.FinanceRepay">
+        INSERT INTO `finance_repay`
+            (id, apply_id, record_id, payer_id, payee_id, amount,
+             repay_kind, due_date, overdue_days, paid_at, remark)
+        VALUES
+            (#{id}, #{applyId}, #{recordId}, #{payerId}, #{payeeId}, #{amount},
+             #{repayKind}, #{dueDate}, #{overdueDays}, #{paidAt}, #{remark})
+    </insert>
+
+    <select id="selectByApplyId" resultType="com.example.farmerfinance.module.finance.entity.FinanceRepay">
+        SELECT id, apply_id, record_id, payer_id, payee_id, amount,
+               repay_kind, due_date, overdue_days, paid_at, remark
+        FROM `finance_repay`
+        WHERE apply_id = #{applyId}
+        ORDER BY paid_at DESC, id DESC
+    </select>
+
+</mapper>

@@ -3,6 +3,7 @@
 -- 环境：MySQL 8.0    库名：rxt_db    字符集：utf8mb4 / utf8mb4_0900_ai_ci
 --
 -- 本文件只包含库定义与表结构：建表语句、索引、外键、字段注释。
+-- 共 20 张表（含本期新增 finance_repay 还款表）。
 -- 不含任何数据库数据（INSERT / UPDATE / DELETE / SELECT 语句已全部移除）。
 -- 演示数据单独放在 sql/demo_data.sql。
 --
@@ -293,6 +294,7 @@ CREATE TABLE IF NOT EXISTS `finance_apply` (
   `amount`          DECIMAL(12,2) NOT NULL COMMENT '申请金额',
   `approved_amount` DECIMAL(12,2) DEFAULT NULL COMMENT '核定金额',
   `term_months`     INT           NOT NULL COMMENT '融资期限，单位月',
+  `due_date`        DATE          DEFAULT NULL COMMENT '应还日期，放款时按 放款日+融资期限 计算',
   `repay_type`      VARCHAR(20)   NOT NULL COMMENT '等额本息/到期还本/按季付息',
   `bank_id`         VARCHAR(20)   DEFAULT NULL COMMENT '意向放款银行ID，外键指向 bank.id',
   `audit_status`    TINYINT       NOT NULL DEFAULT 0 COMMENT '0待审核/1审核通过/2审核驳回/3已放款/4已还清',
@@ -304,6 +306,7 @@ CREATE TABLE IF NOT EXISTS `finance_apply` (
   KEY `idx_finance_apply_user_id` (`user_id`),
   KEY `idx_finance_apply_audit_status` (`audit_status`),
   KEY `idx_finance_apply_lender_id` (`lender_id`),
+  KEY `idx_finance_apply_due_date` (`due_date`),
   KEY `idx_finance_apply_bank_id` (`bank_id`),
   CONSTRAINT `fk_finance_apply_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_finance_apply_lender` FOREIGN KEY (`lender_id`) REFERENCES `user` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
@@ -322,6 +325,7 @@ CREATE TABLE IF NOT EXISTS `finance_record` (
   `lend_time`    DATETIME      DEFAULT NULL COMMENT '放款时间',
   `repay_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00 COMMENT '已还金额',
   `repay_status` TINYINT       NOT NULL DEFAULT 0 COMMENT '0未还款/1部分还款/2已还清/3已逾期',
+  `settled_at`   DATETIME      DEFAULT NULL COMMENT '结清时间，剩余应还为 0 时写入，为空表示未结清',
   `created_at`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录时间',
   `remark`       VARCHAR(200)  DEFAULT NULL COMMENT '说明',
   PRIMARY KEY (`id`),
@@ -419,6 +423,34 @@ CREATE TABLE IF NOT EXISTS `announcement` (
   KEY `idx_announcement_status_top` (`status`, `is_top`),
   CONSTRAINT `fk_announcement_publisher` FOREIGN KEY (`publisher_id`) REFERENCES `user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='平台公告表';
+
+
+-- ---------------------------------------------------------------------
+-- 5.19 融资还款明细表
+-- 一次还款写入一条，支持部分还款；repay_kind 区分提前/按期/逾期
+-- 汇总口径：SUM(amount) 应等于 finance_record.repay_amount
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `finance_repay` (
+  `id`           VARCHAR(20)   NOT NULL COMMENT '还款记录ID',
+  `apply_id`     VARCHAR(20)   NOT NULL COMMENT '融资申请ID',
+  `record_id`    VARCHAR(20)   DEFAULT NULL COMMENT '放款记录ID，指向 finance_record.id',
+  `payer_id`     VARCHAR(20)   NOT NULL COMMENT '还款人（农户）ID',
+  `payee_id`     VARCHAR(20)   NOT NULL COMMENT '收款人（资金方）ID',
+  `amount`       DECIMAL(12,2) NOT NULL COMMENT '本次还款金额',
+  `repay_kind`   TINYINT       NOT NULL DEFAULT 1 COMMENT '0提前还款/1按期还款/2逾期还款',
+  `due_date`     DATE          DEFAULT NULL COMMENT '还款时的应还日期快照',
+  `overdue_days` INT           NOT NULL DEFAULT 0 COMMENT '还款时已逾期天数，0 表示未逾期',
+  `paid_at`      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '还款时间',
+  `remark`       VARCHAR(100)  DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`),
+  KEY `idx_finance_repay_apply` (`apply_id`),
+  KEY `idx_finance_repay_record` (`record_id`),
+  KEY `idx_finance_repay_payer` (`payer_id`),
+  KEY `idx_finance_repay_paid_at` (`paid_at`),
+  CONSTRAINT `fk_finance_repay_apply` FOREIGN KEY (`apply_id`) REFERENCES `finance_apply` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `fk_finance_repay_record` FOREIGN KEY (`record_id`) REFERENCES `finance_record` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_finance_repay_payer` FOREIGN KEY (`payer_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='融资还款明细表';
 
 
 -- =====================================================================

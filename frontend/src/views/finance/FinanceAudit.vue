@@ -46,11 +46,16 @@
         <div class="row-info">
           <div class="row-title">
             <span class="row-name">{{ a.applyNo }}</span>
-            <span class="tag" :class="auditTagClass(a.auditStatus)">{{ a.auditStatusText }}</span>
+            <span class="tag" :class="auditTagClass(a)">{{ a.auditStatusText }}</span>
           </div>
           <div class="row-meta">
             {{ a.publisherName }} · ¥{{ Number(a.amount).toFixed(2) }} · {{ a.termMonths }}个月
             <template v-if="a.repayType"> · {{ a.repayType }}</template>
+          </div>
+          <div v-if="a.auditStatus === 3 || a.auditStatus === 4" class="row-meta dim">
+            已还 ¥{{ money(a.repayAmount) }} / 剩余 ¥{{ money(a.remainingAmount) }}
+            <template v-if="a.dueDate"> · 应还 {{ a.dueDate }}</template>
+            <span v-if="a.overdue" class="row-overdue"> · 已逾期 {{ a.overdueDays }} 天</span>
           </div>
           <div class="row-meta dim">{{ a.createdAt }}</div>
         </div>
@@ -148,15 +153,33 @@
         <div class="detail-hd">
           <div class="detail-title">
             <span class="row-name">{{ detail.applyNo }}</span>
-            <span class="tag" :class="auditTagClass(detail.auditStatus)">{{ detail.auditStatusText }}</span>
+            <span class="tag" :class="auditTagClass(detail)">{{ detail.auditStatusText }}</span>
           </div>
           <button class="detail-x" @click="detail = null">×</button>
         </div>
+
+        <FinanceProgress
+          class="detail-progress"
+          :status="detail.auditStatus"
+          :overdue="!!detail.overdue"
+          :overdue-days="detail.overdueDays || 0"
+        />
 
         <div class="detail-rows">
           <div class="detail-row"><span class="k">申请人</span><span class="v">{{ detail.publisherName }}</span></div>
           <div class="detail-row"><span class="k">申请金额</span><span class="v money">¥{{ Number(detail.amount).toFixed(2) }}</span></div>
           <div v-if="detail.approvedAmount" class="detail-row"><span class="k">放款金额</span><span class="v money">¥{{ Number(detail.approvedAmount).toFixed(2) }}</span></div>
+          <div v-if="detail.dueDate" class="detail-row">
+            <span class="k">应还日期</span>
+            <span class="v" :class="{ danger: detail.overdue }">
+              {{ detail.dueDate }}<template v-if="detail.overdue"> · 已逾期 {{ detail.overdueDays }} 天</template>
+            </span>
+          </div>
+          <div v-if="detail.auditStatus === 3 || detail.auditStatus === 4" class="detail-row">
+            <span class="k">已还 / 剩余</span>
+            <span class="v">¥{{ money(detail.repayAmount) }} / <b :class="{ danger: detail.overdue }">¥{{ money(detail.remainingAmount) }}</b></span>
+          </div>
+          <div v-if="detail.settledAt" class="detail-row"><span class="k">结清时间</span><span class="v">{{ detail.settledAt }}</span></div>
           <div class="detail-row"><span class="k">期限</span><span class="v">{{ detail.termMonths }} 个月</span></div>
           <div class="detail-row"><span class="k">还款方式</span><span class="v">{{ detail.repayType }}</span></div>
           <div v-if="detail.bankName" class="detail-row"><span class="k">意向银行</span><span class="v">{{ detail.bankName }}</span></div>
@@ -174,6 +197,14 @@
             </a>
           </div>
         </div>
+
+        <div class="detail-foot">
+          <span class="foot-hint">逾期或需协商时可主动联系农户</span>
+          <div class="foot-ops">
+            <button class="btn btn-ghost foot-btn" @click="detail = null">关闭</button>
+            <button v-if="detail.publisherId" class="btn btn-primary foot-btn" @click="chatWithFarmer">发消息</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -182,6 +213,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { toast } from '../../utils/toast'
+import { openChat } from '../../utils/chat'
+import FinanceProgress from '../../components/FinanceProgress.vue'
 import {
   listBanks,
   getMyAgency,
@@ -309,11 +342,29 @@ async function openDetail(a) {
   }
 }
 
-function auditTagClass(s) {
+/** 标签样式：接受列表项或状态码，逾期优先，已还清转绿 */
+function auditTagClass(item) {
+  const s = typeof item === 'number' ? item : item && item.auditStatus
+  if (typeof item === 'object' && item && item.overdue) return 'tag-overdue'
   if (s === 1) return 'tag-done'
   if (s === 2) return 'tag-fail'
   if (s === 3) return 'tag-blue'
+  if (s === 4) return 'tag-done'
   return 'tag-wait'
+}
+
+/** 金额展示：空值补 0.00 */
+function money(v) {
+  return Number(v || 0).toFixed(2)
+}
+
+/** 与农户发起聊天：复用商品详情的悬浮聊天窗 */
+function chatWithFarmer() {
+  if (!detail.value || !detail.value.publisherId) return
+  openChat(
+    { id: detail.value.publisherId, name: detail.value.publisherName, roleText: '农户' },
+    null
+  )
 }
 
 /** 首次进入：查代理银行，没选过则弹窗 */
@@ -804,5 +855,48 @@ onMounted(() => {
   flex-shrink: 0;
   color: var(--accent);
   font-size: 12px;
+}
+
+.tag-overdue {
+  background: #FCEBEB;
+  color: #A32D2D;
+}
+
+.danger {
+  color: #A32D2D;
+}
+
+.row-overdue {
+  color: #A32D2D;
+}
+
+.detail-progress {
+  margin: 4px 0 14px;
+}
+
+.detail-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.foot-hint {
+  flex: 1;
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.foot-ops {
+  display: flex;
+  gap: 8px;
+}
+
+.foot-btn {
+  height: 34px;
+  padding: 0 16px;
+  font-size: 13px;
 }
 </style>

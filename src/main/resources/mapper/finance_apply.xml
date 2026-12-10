@@ -5,8 +5,15 @@
 
     <sql id="baseColumns">
         f.id, f.apply_no, f.user_id, f.lender_id, f.purpose, f.amount,
-        f.approved_amount, f.term_months, f.repay_type, f.bank_id, f.audit_status,
+        f.approved_amount, f.term_months, f.due_date, f.repay_type, f.bank_id, f.audit_status,
         f.audit_opinion, f.created_at, f.updated_at
+    </sql>
+
+    <!-- 还款进度：来自 finance_record，一笔申请对应一条放款记录 -->
+    <sql id="recordColumns">
+        r.repay_amount AS repay_amount,
+        r.repay_status AS repay_status,
+        r.settled_at   AS settled_at
     </sql>
 
     <insert id="insert" parameterType="com.example.farmerfinance.module.finance.entity.FinanceApply">
@@ -21,9 +28,11 @@
         SELECT
         <include refid="baseColumns"/>,
         u.name AS publisher_name,
-        b.bank_name AS bank_name
+        b.bank_name AS bank_name,
+        <include refid="recordColumns"/>
         FROM `finance_apply` f
         LEFT JOIN `user` u ON u.id = f.user_id
+        LEFT JOIN `finance_record` r ON r.apply_id = f.id
         LEFT JOIN `bank` b ON b.id = f.bank_id
         WHERE f.id = #{id}
         LIMIT 1
@@ -34,9 +43,11 @@
         SELECT
         <include refid="baseColumns"/>,
         u.name AS publisher_name,
-        b.bank_name AS bank_name
+        b.bank_name AS bank_name,
+        <include refid="recordColumns"/>
         FROM `finance_apply` f
         LEFT JOIN `user` u ON u.id = f.user_id
+        LEFT JOIN `finance_record` r ON r.apply_id = f.id
         LEFT JOIN `bank` b ON b.id = f.bank_id
         <where>
             <if test="bankId != null and bankId != ''">
@@ -58,9 +69,11 @@
         SELECT
         <include refid="baseColumns"/>,
         u.name AS publisher_name,
-        b.bank_name AS bank_name
+        b.bank_name AS bank_name,
+        <include refid="recordColumns"/>
         FROM `finance_apply` f
         LEFT JOIN `user` u ON u.id = f.user_id
+        LEFT JOIN `finance_record` r ON r.apply_id = f.id
         LEFT JOIN `bank` b ON b.id = f.bank_id
         WHERE f.user_id = #{userId}
         <if test="auditStatus != null and auditStatus == 0">
@@ -98,9 +111,19 @@
         UPDATE `finance_apply`
         SET lender_id = #{lenderId},
             approved_amount = #{approvedAmount},
+            due_date = #{dueDate},
             audit_status = 3,
             updated_at = #{updatedAt}
         WHERE id = #{id}
+    </update>
+
+    <!-- 还款结清：带 audit_status = 3 的条件，避免重复还款或并发时二次扣款 -->
+    <update id="markRepaid">
+        UPDATE `finance_apply`
+        SET audit_status = 4,
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND audit_status = 3
     </update>
 
     <select id="countByAudit" resultType="int">

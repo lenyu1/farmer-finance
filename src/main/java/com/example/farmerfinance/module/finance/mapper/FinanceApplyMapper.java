@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -46,8 +47,12 @@ public interface FinanceApplyMapper {
     int updateLend(@Param("id") String id,
                    @Param("lenderId") String lenderId,
                    @Param("approvedAmount") BigDecimal approvedAmount,
+                   @Param("dueDate") LocalDate dueDate,
                    @Param("updatedAt") LocalDateTime updatedAt);
 
     /** 某审核状态下的申请数量（可限定银行），工作台顶部统计用 */
     int countByAudit(@Param("auditStatus") Integer auditStatus, @Param("bankId") String bankId);
+
+    /** 还款结清：只有「已放款(3)」的申请能推进到「已还清(4)」，返回 0 表示状态已变化 */
+    int markRepaid(@Param("id") String id);
 }

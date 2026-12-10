@@ -408,6 +408,35 @@ public class WalletService {
     }
 
     /**
+     * 融资还款：农户钱包扣款 + 写一条 REPAY 出账流水，余额不足抛业务异常
+     */
+    @Transactional
+    public void deductForRepay(String farmerId, BigDecimal amount, String applyId, String remark) {
+        BigDecimal value = scale(nz(amount));
+        Wallet wallet = lockWallet(farmerId);
+        BigDecimal balance = nz(wallet.getBalance());
+        if (balance.compareTo(value) < 0) {
+            throw new BusinessException("钱包余额不足（当前 " + money(balance) + " 元），请先充值再还款");
+        }
+        if (walletMapper.deductBalance(farmerId, value) == 0) {
+            throw new BusinessException("钱包余额不足，请刷新后重试");
+        }
+        writeBill(farmerId, "出账", value, balance.subtract(value), "REPAY", applyId, remark);
+    }
+
+    /**
+     * 融资还款到账：资金方钱包入账 + 写一条 REPAY 入账流水
+     */
+    @Transactional
+    public void creditRepay(String lenderId, BigDecimal amount, String applyId, String remark) {
+        BigDecimal value = scale(nz(amount));
+        Wallet wallet = lockWallet(lenderId);
+        BigDecimal after = nz(wallet.getBalance()).add(value);
+        walletMapper.addBalance(lenderId, value);
+        writeBill(lenderId, "入账", value, after, "REPAY", applyId, remark);
+    }
+
+    /**
      * 当前余额，付款成功后回给前端做提示
      */
     public BigDecimal balanceOf(String userId) {

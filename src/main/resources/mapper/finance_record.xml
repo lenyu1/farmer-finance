@@ -13,7 +13,7 @@
 
     <select id="selectByApplyId" resultType="com.example.farmerfinance.module.finance.entity.FinanceRecord">
         SELECT id, apply_id, investor_id, amount, is_agree, lend_time,
-               repay_amount, repay_status, created_at, remark
+               repay_amount, repay_status, settled_at, created_at, remark
         FROM `finance_record`
         WHERE apply_id = #{applyId}
         ORDER BY created_at DESC
@@ -24,5 +24,26 @@
         FROM `finance_record`
         WHERE investor_id = #{investorId}
     </select>
+
+    <!-- 还款回写：已还金额累加口径由调用方传入最终值，状态 2 表示已还清 -->
+    <update id="updateRepay">
+        UPDATE `finance_record`
+        SET repay_amount = #{repayAmount},
+            repay_status = #{repayStatus}
+        WHERE apply_id = #{applyId}
+    </update>
+
+    <!--
+      部分还款累加：带条件更新，保证「已还金额 + 本次金额」永远不超过放款金额。
+      影响行数为 0 说明金额超限或已被并发改动，调用方负责回滚。
+    -->
+    <update id="addRepay">
+        UPDATE `finance_record`
+        SET repay_amount = repay_amount + #{amount},
+            repay_status = #{repayStatus},
+            settled_at = #{settledAt}
+        WHERE apply_id = #{applyId}
+          AND repay_amount + #{amount} &lt;= amount
+    </update>
 
 </mapper>
