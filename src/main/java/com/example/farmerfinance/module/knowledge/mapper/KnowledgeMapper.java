@@ -1,6 +1,6 @@
 package com.example.farmerfinance.module.knowledge.mapper;
 
-import com.example.farmerfinance.module.knowledge.entity.AgcKnowledge;
+import com.example.farmerfinance.module.knowledge.entity.Knowledge;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -13,7 +13,7 @@ import java.util.Map;
  * 列表/详情都联 user 取作者名，统一返回驼峰别名，前端直接用。
  */
 @Mapper
-public interface AgcKnowledgeMapper {
+public interface KnowledgeMapper {
 
     /**
      * 文章分页
@@ -41,7 +41,7 @@ public interface AgcKnowledgeMapper {
     /**
      * 原始行，编辑时回填用
      */
-    AgcKnowledge selectRaw(@Param("id") String id);
+    Knowledge selectRaw(@Param("id") String id);
 
     int increaseView(@Param("id") String id);
 
@@ -67,9 +67,9 @@ public interface AgcKnowledgeMapper {
                                             @Param("excludeId") String excludeId,
                                             @Param("limit") int limit);
 
-    int insert(AgcKnowledge knowledge);
+    int insert(Knowledge knowledge);
 
-    int update(AgcKnowledge knowledge);
+    int update(Knowledge knowledge);
 
     int delete(@Param("id") String id);
 }

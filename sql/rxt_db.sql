@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS `order` (
 -- ---------------------------------------------------------------------
 -- 5.5 农业知识表
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `agc_knowledge` (
+CREATE TABLE IF NOT EXISTS `knowledge` (
   `id`         VARCHAR(20)  NOT NULL COMMENT '知识ID',
   `user_id`    VARCHAR(20)  NOT NULL COMMENT '发布人ID，专家或管理员',
   `title`      VARCHAR(100) NOT NULL COMMENT '知识标题',
@@ -140,9 +140,9 @@ CREATE TABLE IF NOT EXISTS `agc_knowledge` (
   `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发布时间',
   `updated_at` DATETIME     DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  KEY `idx_agc_knowledge_user_id` (`user_id`),
-  KEY `idx_agc_knowledge_status_created_at` (`status`, `created_at`),
-  CONSTRAINT `fk_agc_knowledge_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  KEY `idx_knowledge_user_id` (`user_id`),
+  KEY `idx_knowledge_status_created_at` (`status`, `created_at`),
+  CONSTRAINT `fk_knowledge_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='农业知识表';
 
 -- ---------------------------------------------------------------------

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.example.farmerfinance.module.knowledge.mapper.AgcKnowledgeMapper">
+<mapper namespace="com.example.farmerfinance.module.knowledge.mapper.KnowledgeMapper">
 
     <!-- 列表卡片只取摘要，正文不下发；换行压成空格，卡片里不会出现断行 -->
     <select id="selectPage" resultType="java.util.Map">
@@ -14,7 +14,7 @@
                COALESCE(u.name, '农户')                AS `authorName`,
                u.role                                  AS `authorRole`,
                LEFT(REGEXP_REPLACE(k.content, '[[:space:]]+', ' '), 90) AS `excerpt`
-        FROM `agc_knowledge` k
+        FROM `knowledge` k
         JOIN `user` u ON u.id = k.user_id
         <where>
             <if test="status != null">
@@ -37,7 +37,7 @@
 
     <select id="countPage" resultType="int">
         SELECT COUNT(*)
-        FROM `agc_knowledge` k
+        FROM `knowledge` k
         <where>
             <if test="status != null">
                 AND k.status = #{status}
@@ -69,24 +69,24 @@
                u.role                                      AS `authorRole`,
                COALESCE(u.location, '')                    AS `authorLocation`,
                COALESCE(u.intro, '')                       AS `authorIntro`
-        FROM `agc_knowledge` k
+        FROM `knowledge` k
         JOIN `user` u ON u.id = k.user_id
         WHERE k.id = #{id}
     </select>
 
-    <select id="selectRaw" resultType="com.example.farmerfinance.module.knowledge.entity.AgcKnowledge">
+    <select id="selectRaw" resultType="com.example.farmerfinance.module.knowledge.entity.Knowledge">
         SELECT id, user_id, title, content, category, view_count, status, created_at, updated_at
-        FROM `agc_knowledge`
+        FROM `knowledge`
         WHERE id = #{id}
     </select>
 
     <update id="increaseView">
-        UPDATE `agc_knowledge` SET view_count = view_count + 1 WHERE id = #{id}
+        UPDATE `knowledge` SET view_count = view_count + 1 WHERE id = #{id}
     </update>
 
     <select id="selectCategoryCounts" resultType="java.util.Map">
         SELECT category AS `category`, COUNT(*) AS `count`
-        FROM `agc_knowledge`
+        FROM `knowledge`
         WHERE status = 1
         GROUP BY category
     </select>
@@ -96,7 +96,7 @@
                k.title          AS `title`,
                k.category       AS `category`,
                k.view_count     AS `viewCount`
-        FROM `agc_knowledge` k
+        FROM `knowledge` k
         WHERE k.status = 1
         ORDER BY k.view_count DESC, k.created_at DESC
         LIMIT #{limit}
@@ -110,7 +110,7 @@
                COUNT(k.id)                       AS `articleCount`,
                COALESCE(SUM(k.view_count), 0)    AS `viewSum`
         FROM `user` u
-        JOIN `agc_knowledge` k ON k.user_id = u.id AND k.status = 1
+        JOIN `knowledge` k ON k.user_id = u.id AND k.status = 1
         WHERE u.role = 'EXPERT' AND u.status = 1
         GROUP BY u.id, u.name, u.location, u.intro
         ORDER BY `viewSum` DESC, `articleCount` DESC, u.id
@@ -123,7 +123,7 @@
                k.category       AS `category`,
                k.view_count     AS `viewCount`,
                DATE_FORMAT(k.created_at, '%Y-%m-%d') AS `createdAt`
-        FROM `agc_knowledge` k
+        FROM `knowledge` k
         WHERE k.status = 1
           AND k.category = #{category}
           AND k.id &lt;&gt; #{excludeId}
@@ -132,14 +132,14 @@
     </select>
 
     <insert id="insert">
-        INSERT INTO `agc_knowledge`
+        INSERT INTO `knowledge`
             (id, user_id, title, content, category, view_count, status, created_at)
         VALUES
             (#{id}, #{userId}, #{title}, #{content}, #{category}, 0, #{status}, NOW())
     </insert>
 
     <update id="update">
-        UPDATE `agc_knowledge`
+        UPDATE `knowledge`
         SET title      = #{title},
             content    = #{content},
             category   = #{category},
@@ -149,7 +149,7 @@
     </update>
 
     <delete id="delete">
-        DELETE FROM `agc_knowledge` WHERE id = #{id}
+        DELETE FROM `knowledge` WHERE id = #{id}
     </delete>
 
 </mapper>

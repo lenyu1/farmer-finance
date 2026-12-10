@@ -42,7 +42,7 @@ DELETE FROM `finance_material`;
 DELETE FROM `finance_record`;
 DELETE FROM `finance_apply`;
 DELETE FROM `bank_agency`;
-DELETE FROM `agc_knowledge`;
+DELETE FROM `knowledge`;
 DELETE FROM `user`;
 
 -- ---------------------------------------------------------------------

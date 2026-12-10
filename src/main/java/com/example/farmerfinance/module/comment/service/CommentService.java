@@ -4,8 +4,8 @@ import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.common.util.IdUtil;
 import com.example.farmerfinance.module.comment.entity.Comment;
 import com.example.farmerfinance.module.comment.mapper.CommentMapper;
-import com.example.farmerfinance.module.knowledge.entity.AgcKnowledge;
-import com.example.farmerfinance.module.knowledge.mapper.AgcKnowledgeMapper;
+import com.example.farmerfinance.module.knowledge.entity.Knowledge;
+import com.example.farmerfinance.module.knowledge.mapper.KnowledgeMapper;
 import com.example.farmerfinance.module.product.entity.Product;
 import com.example.farmerfinance.module.product.mapper.ProductMapper;
 import com.example.farmerfinance.module.user.entity.User;
@@ -54,12 +54,12 @@ public class CommentService {
     private final CommentMapper commentMapper;
     private final UserMapper userMapper;
     private final ProductMapper productMapper;
-    private final AgcKnowledgeMapper knowledgeMapper;
+    private final KnowledgeMapper knowledgeMapper;
 
     public CommentService(CommentMapper commentMapper,
                           UserMapper userMapper,
                           ProductMapper productMapper,
-                          AgcKnowledgeMapper knowledgeMapper) {
+                          KnowledgeMapper knowledgeMapper) {
         this.commentMapper = commentMapper;
         this.userMapper = userMapper;
         this.productMapper = productMapper;
@@ -288,7 +288,7 @@ public class CommentService {
         }
         if ("KNOWLEDGE".equals(type)) {
             // 草稿与已下架的文章不开放讨论，与详情页的可见性保持一致
-            AgcKnowledge article = knowledgeMapper.selectRaw(id);
+            Knowledge article = knowledgeMapper.selectRaw(id);
             if (article == null || article.getStatus() == null || article.getStatus() != 1) {
                 throw new BusinessException(404, "文章不存在或已下架");
             }
@@ -301,7 +301,7 @@ public class CommentService {
         if (userId == null || articleId == null) {
             return false;
         }
-        AgcKnowledge article = knowledgeMapper.selectRaw(articleId);
+        Knowledge article = knowledgeMapper.selectRaw(articleId);
         return article != null && userId.equals(article.getUserId());
     }
 

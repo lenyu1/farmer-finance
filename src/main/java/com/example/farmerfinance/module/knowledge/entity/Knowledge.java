@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
  *
  * status：0 草稿 / 1 已发布 / 2 已下架
  */
-public class AgcKnowledge {
+public class Knowledge {
 
     private String id;
 

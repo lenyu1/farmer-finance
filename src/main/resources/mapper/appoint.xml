@@ -21,14 +21,14 @@
                    SUBSTRING_INDEX(GROUP_CONCAT(category ORDER BY cnt DESC, category), ',', 1) AS specialty
             FROM (
                 SELECT user_id, category, COUNT(*) AS cnt
-                FROM `agc_knowledge`
+                FROM `knowledge`
                 WHERE status = 1 AND category IS NOT NULL AND category != ''
                 GROUP BY user_id, category
             ) t
             GROUP BY user_id
         ) s ON s.user_id = u.id
         LEFT JOIN (SELECT expert_id, COUNT(*) AS cnt FROM `appoint` GROUP BY expert_id) a ON a.expert_id = u.id
-        LEFT JOIN (SELECT user_id, SUM(view_count) AS sum FROM `agc_knowledge` WHERE status = 1 GROUP BY user_id) v ON v.user_id = u.id
+        LEFT JOIN (SELECT user_id, SUM(view_count) AS sum FROM `knowledge` WHERE status = 1 GROUP BY user_id) v ON v.user_id = u.id
         <where>
             u.role = 'EXPERT' AND u.status = 1
             <if test="category != null and category != '' and category != '全部'">
@@ -62,7 +62,7 @@
                    SUBSTRING_INDEX(GROUP_CONCAT(category ORDER BY cnt DESC, category), ',', 1) AS specialty
             FROM (
                 SELECT user_id, category, COUNT(*) AS cnt
-                FROM `agc_knowledge`
+                FROM `knowledge`
                 WHERE status = 1 AND category IS NOT NULL AND category != ''
                 GROUP BY user_id, category
             ) t
@@ -89,7 +89,7 @@
                COALESCE(v.sum, 0)                             AS `viewSum`
         FROM `user` u
         LEFT JOIN (SELECT expert_id, COUNT(*) AS cnt FROM `appoint` GROUP BY expert_id) a ON a.expert_id = u.id
-        LEFT JOIN (SELECT user_id, SUM(view_count) AS sum FROM `agc_knowledge` WHERE status = 1 GROUP BY user_id) v ON v.user_id = u.id
+        LEFT JOIN (SELECT user_id, SUM(view_count) AS sum FROM `knowledge` WHERE status = 1 GROUP BY user_id) v ON v.user_id = u.id
         WHERE u.role = 'EXPERT' AND u.status = 1
         ORDER BY (`appointCount` * 1000 + `viewSum`) DESC, u.id
         LIMIT #{limit}

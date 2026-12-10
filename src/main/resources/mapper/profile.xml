@@ -71,7 +71,7 @@
     <select id="selectExpertArticleStats" resultType="java.util.Map">
         SELECT COUNT(*)                     AS `articleCount`,
                COALESCE(SUM(view_count), 0) AS `viewSum`
-        FROM `agc_knowledge`
+        FROM `knowledge`
         WHERE user_id = #{userId}
           AND status = 1
     </select>
@@ -258,7 +258,7 @@
                COALESCE(k.category, '') AS `category`,
                k.view_count    AS `viewCount`,
                k.created_at    AS `createdAt`
-        FROM `agc_knowledge` k
+        FROM `knowledge` k
         WHERE k.user_id = #{userId}
           AND k.status = 1
         ORDER BY k.created_at DESC
@@ -333,7 +333,7 @@
 
     <select id="countPendingKnowledge" resultType="int">
         SELECT COUNT(*)
-        FROM `agc_knowledge`
+        FROM `knowledge`
         WHERE status = 0
     </select>
 

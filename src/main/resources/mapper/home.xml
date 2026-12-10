@@ -12,7 +12,7 @@
       - 资金方只看自己代理银行（bank_agency）名下的申请
       - 预约：待确认 = status 0，已确认待完成 = 1
       - 未读消息 = message.status 0 且接收人是自己；待答复提问 = 其中 type 1
-      - 知识草稿 = agc_knowledge status 0
+      - 知识草稿 = knowledge status 0
     说明：各角色返回"该角色全部可办事项"的计数，数量为 0 也返回，
           由前端按数量倒序展示，相当于给每个身份一张完整的工作台清单。
 -->
@@ -84,7 +84,7 @@
               WHERE expert_id = #{userId} AND status = 1)                AS appointConfirmed,
             (SELECT COUNT(*) FROM `message`
               WHERE receiver_id = #{userId} AND status = 0 AND type = 1) AS pendingReply,
-            (SELECT COUNT(*) FROM `agc_knowledge`
+            (SELECT COUNT(*) FROM `knowledge`
               WHERE user_id = #{userId} AND status = 0)                  AS draftArticle,
             (SELECT COUNT(*) FROM `order`
               WHERE buyer_id = #{userId} AND order_status = 0)           AS pendingPay,

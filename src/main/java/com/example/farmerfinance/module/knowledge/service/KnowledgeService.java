@@ -3,8 +3,8 @@ package com.example.farmerfinance.module.knowledge.service;
 import com.example.farmerfinance.common.exception.BusinessException;
 import com.example.farmerfinance.common.util.IdUtil;
 import com.example.farmerfinance.module.comment.mapper.CommentMapper;
-import com.example.farmerfinance.module.knowledge.entity.AgcKnowledge;
-import com.example.farmerfinance.module.knowledge.mapper.AgcKnowledgeMapper;
+import com.example.farmerfinance.module.knowledge.entity.Knowledge;
+import com.example.farmerfinance.module.knowledge.mapper.KnowledgeMapper;
 import com.example.farmerfinance.module.user.entity.User;
 import com.example.farmerfinance.module.user.mapper.UserMapper;
 import org.springframework.stereotype.Service;
@@ -42,14 +42,14 @@ public class KnowledgeService {
 
     private static final int MAX_SIZE = 20;
 
-    private final AgcKnowledgeMapper knowledgeMapper;
+    private final KnowledgeMapper knowledgeMapper;
 
     private final UserMapper userMapper;
 
     /** 删除文章时顺带清理评论区，避免留下孤立数据 */
     private final CommentMapper commentMapper;
 
-    public KnowledgeService(AgcKnowledgeMapper knowledgeMapper,
+    public KnowledgeService(KnowledgeMapper knowledgeMapper,
                             UserMapper userMapper,
                             CommentMapper commentMapper) {
         this.knowledgeMapper = knowledgeMapper;
@@ -189,7 +189,7 @@ public class KnowledgeService {
      */
     public Map<String, Object> create(String userId, Map<String, Object> body) {
         User me = requireExpert(userId);
-        AgcKnowledge k = new AgcKnowledge();
+        Knowledge k = new Knowledge();
         k.setId(IdUtil.next("K"));
         k.setUserId(me.getId());
         k.setTitle(checkTitle(body.get("title")));
@@ -202,7 +202,7 @@ public class KnowledgeService {
 
     public Map<String, Object> update(String userId, String id, Map<String, Object> body) {
         User me = requireExpert(userId);
-        AgcKnowledge k = requireOwned(id, me.getId());
+        Knowledge k = requireOwned(id, me.getId());
         k.setTitle(checkTitle(body.get("title")));
         k.setCategory(checkCategory(body.get("category")));
         k.setContent(checkContent(body.get("content")));
@@ -214,17 +214,17 @@ public class KnowledgeService {
     @Transactional
     public void remove(String userId, String id) {
         User me = requireExpert(userId);
-        AgcKnowledge k = requireOwned(id, me.getId());
+        Knowledge k = requireOwned(id, me.getId());
         commentMapper.deleteByTarget("KNOWLEDGE", k.getId());
         knowledgeMapper.delete(k.getId());
     }
 
-    private AgcKnowledge requireOwned(String id, String userId) {
+    private Knowledge requireOwned(String id, String userId) {
         String kid = trim(id);
         if (kid.isEmpty()) {
             throw new BusinessException(404, "文章不存在");
         }
-        AgcKnowledge k = knowledgeMapper.selectRaw(kid);
+        Knowledge k = knowledgeMapper.selectRaw(kid);
         if (k == null) {
             throw new BusinessException(404, "文章不存在");
         }
