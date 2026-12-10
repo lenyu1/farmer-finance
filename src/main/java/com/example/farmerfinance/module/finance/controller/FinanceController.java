@@ -135,4 +135,16 @@ public class FinanceController {
                                             @RequestHeader(value = "X-User-Id", required = false) String userId) {
         return Result.ok("放款成功", financeService.lend(userId, id));
     }
+
+    /**
+     * 还款：农户一次性还清本金，body: { payPassword }
+     */
+    @PutMapping("/my/{id}/repay")
+    public Result<Map<String, Object>> repay(@PathVariable("id") String id,
+                                             @RequestBody(required = false) Map<String, Object> body,
+                                             @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        Object pwd = body == null ? null : body.get("payPassword");
+        return Result.ok("还款成功，该笔融资已结清",
+                financeService.repay(userId, id, pwd == null ? "" : String.valueOf(pwd)));
+    }
 }

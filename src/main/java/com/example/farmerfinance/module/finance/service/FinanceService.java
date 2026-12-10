@@ -387,6 +387,73 @@ public class FinanceService {
     }
 
     /**
+     * 还款：农户对「已放款(3)」的申请一次性还清本金
+     *
+     * 资金流向：农户钱包扣款 → 放款资金方钱包入账，双方各写一条 REPAY 流水；
+     * 状态用条件更新推进（WHERE audit_status = 3），重复提交或并发时只有第一笔成功。
+     *
+     * @param payPassword 钱包支付密码，未设置时会提示先到钱包设置
+     */
+    @Transactional
+    public Map<String, Object> repay(String userId, String id, String payPassword) {
+        User me = requireFarmer(userId);
+        FinanceApply a = requireApply(id);
+        if (!me.getId().equals(a.getUserId())) {
+            throw new BusinessException("只能归还自己的融资");
+        }
+        if (a.getAuditStatus() == null || a.getAuditStatus() != 3) {
+            throw new BusinessException("该笔融资不处于已放款状态，无需还款");
+        }
+        String lenderId = a.getLenderId();
+        if (lenderId == null || lenderId.isBlank()) {
+            throw new BusinessException("放款方信息缺失，请联系平台处理");
+        }
+
+        BigDecimal principal = principalOf(a);
+        if (principal.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("放款金额异常，请联系平台处理");
+        }
+
+        // 支付密码校验放在状态变更之前，密码不对不产生任何副作用
+        walletService.verifyPayPassword(me.getId(), payPassword);
+
+        // 条件更新：仍是 3 才会推进到 4，重复提交或并发时只有一笔能成功
+        if (applyMapper.markRepaid(a.getId()) == 0) {
+            throw new BusinessException("该笔融资已还清或状态已变化，请刷新后重试");
+        }
+
+        // 资金联动：农户扣款、资金方入账，各写一条 REPAY 流水
+        walletService.deductForRepay(me.getId(), principal, a.getId(), "融资还款");
+        walletService.creditRepay(lenderId, principal, a.getId(), "融资还款到账");
+        recordMapper.updateRepay(a.getId(), principal, 2);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", a.getId());
+        data.put("applyNo", a.getApplyNo());
+        data.put("auditStatus", 4);
+        data.put("auditStatusText", "已还清");
+        data.put("amount", scale(principal));
+        data.put("balance", walletService.balanceOf(me.getId()));
+        return data;
+    }
+
+    /** 应还本金：优先取放款记录的实放金额，其次核定金额，最后申请金额 */
+    private BigDecimal principalOf(FinanceApply a) {
+        List<FinanceRecord> records = recordMapper.selectByApplyId(a.getId());
+        if (records != null) {
+            for (FinanceRecord r : records) {
+                if (r.getAmount() != null && r.getAmount().compareTo(BigDecimal.ZERO) > 0) {
+                    return scale(r.getAmount());
+                }
+            }
+        }
+        if (a.getApprovedAmount() != null && a.getApprovedAmount().compareTo(BigDecimal.ZERO) > 0) {
+            return scale(a.getApprovedAmount());
+        }
+        return scale(nz(a.getAmount()));
+    }
+
+    /**
      * 工作台统计：待审核 / 待放款 / 已放款 / 累计放款额（只统计自己代理银行的申请）
      */
     public Map<String, Object> stats(String userId) {

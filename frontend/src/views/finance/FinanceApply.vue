@@ -144,6 +144,18 @@
             </a>
           </div>
         </div>
+
+        <div v-if="active.auditStatus === 3" class="repay-bar">
+          <div class="repay-amount">
+            <span class="k">应还本金</span>
+            <b class="money">¥{{ Number(active.approvedAmount || active.amount).toFixed(2) }}</b>
+          </div>
+          <div class="repay-ops">
+            <button class="btn btn-ghost repay-btn" @click="active = null">关闭</button>
+            <button class="btn btn-primary repay-btn" @click="goRepay(active)">立即还款</button>
+          </div>
+        </div>
+        <div v-else-if="active.auditStatus === 4" class="repay-done">该笔融资已结清</div>
       </div>
     </div>
   </div>
@@ -204,6 +216,12 @@ function goApply() {
 
 function resubmit(a) {
   router.push({ path: '/finance/apply/new', query: { refill: a.id } })
+}
+
+/** 去还款页：先关掉浮窗，避免返回时还停在弹窗上 */
+function goRepay(a) {
+  active.value = null
+  router.push('/finance/repay/' + a.id)
 }
 
 async function openDetail(a) {
@@ -637,5 +655,51 @@ onMounted(load)
   flex-shrink: 0;
   color: var(--accent);
   font-size: 12px;
+}
+
+/* 浮窗底部还款区：只在「已放款」时出现 */
+.repay-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.repay-amount {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.repay-amount .k {
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.repay-amount b {
+  font-size: 17px;
+  color: var(--accent);
+}
+
+.repay-ops {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.repay-btn {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+.repay-done {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--accent3);
 }
 </style>

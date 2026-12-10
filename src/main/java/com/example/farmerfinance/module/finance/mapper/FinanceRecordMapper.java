@@ -21,4 +21,9 @@ public interface FinanceRecordMapper {
 
     /** 某资金方累计放款金额 */
     BigDecimal sumLentAmount(@Param("investorId") String investorId);
+
+    /** 还款后回写已还金额与还款状态：0未还款/1部分还款/2已还清 */
+    int updateRepay(@Param("applyId") String applyId,
+                    @Param("repayAmount") BigDecimal repayAmount,
+                    @Param("repayStatus") Integer repayStatus);
 }

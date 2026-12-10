@@ -103,6 +103,12 @@ const routes = [
         meta: { roles: ['FARMER'], allowText: '农户', title: '申请融资' }
       },
       {
+        path: 'finance/repay/:id',
+        name: 'financeRepay',
+        component: () => import('../views/finance/FinanceRepay.vue'),
+        meta: { roles: ['FARMER'], allowText: '农户', title: '融资还款' }
+      },
+      {
         path: 'orders',
         name: 'orders',
         component: () => import('../views/order/Orders.vue'),

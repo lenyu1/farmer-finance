@@ -103,6 +103,15 @@
         WHERE id = #{id}
     </update>
 
+    <!-- 还款结清：带 audit_status = 3 的条件，避免重复还款或并发时二次扣款 -->
+    <update id="markRepaid">
+        UPDATE `finance_apply`
+        SET audit_status = 4,
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND audit_status = 3
+    </update>
+
     <select id="countByAudit" resultType="int">
         SELECT COUNT(*) FROM `finance_apply`
         <where>
