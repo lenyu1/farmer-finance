@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -46,6 +47,7 @@ public interface FinanceApplyMapper {
     int updateLend(@Param("id") String id,
                    @Param("lenderId") String lenderId,
                    @Param("approvedAmount") BigDecimal approvedAmount,
+                   @Param("dueDate") LocalDate dueDate,
                    @Param("updatedAt") LocalDateTime updatedAt);
 
     /** 某审核状态下的申请数量（可限定银行），工作台顶部统计用 */

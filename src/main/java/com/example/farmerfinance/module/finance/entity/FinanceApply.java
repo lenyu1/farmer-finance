@@ -1,6 +1,7 @@
 package com.example.farmerfinance.module.finance.entity;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -35,6 +36,9 @@ public class FinanceApply {
     /** 融资期限，单位月 */
     private Integer termMonths;
 
+    /** 应还日期，放款时按 放款日 + 融资期限 计算 */
+    private LocalDate dueDate;
+
     /** 还款方式：等额本息 / 到期还本 / 按季付息 */
     private String repayType;
 
@@ -60,6 +64,17 @@ public class FinanceApply {
 
     /** 放款银行名称，关联 lender_id → bank_agency → bank 带出 */
     private String bankName;
+
+    /* ---------------- 以下为关联 finance_record 带出的还款信息 ---------------- */
+
+    /** 已还金额，取 finance_record.repay_amount */
+    private BigDecimal repayAmount;
+
+    /** 还款状态：0未还款/1部分还款/2已还清/3已逾期 */
+    private Integer repayStatus;
+
+    /** 结清时间，取 finance_record.settled_at */
+    private LocalDateTime settledAt;
 
     public String getId() {
         return id;
@@ -187,5 +202,37 @@ public class FinanceApply {
 
     public void setBankName(String bankName) {
         this.bankName = bankName;
+    }
+
+    public LocalDate getDueDate() {
+        return dueDate;
+    }
+
+    public void setDueDate(LocalDate dueDate) {
+        this.dueDate = dueDate;
+    }
+
+    public BigDecimal getRepayAmount() {
+        return repayAmount;
+    }
+
+    public void setRepayAmount(BigDecimal repayAmount) {
+        this.repayAmount = repayAmount;
+    }
+
+    public Integer getRepayStatus() {
+        return repayStatus;
+    }
+
+    public void setRepayStatus(Integer repayStatus) {
+        this.repayStatus = repayStatus;
+    }
+
+    public LocalDateTime getSettledAt() {
+        return settledAt;
+    }
+
+    public void setSettledAt(LocalDateTime settledAt) {
+        this.settledAt = settledAt;
     }
 }

@@ -61,6 +61,6 @@ export function getMyFinanceDetail(id) {
 }
 
 /** 农户还款：一次性还清本金，body: { payPassword } */
-export function repayFinance(id, payPassword) {
-  return http.put('/api/finance/my/' + id + '/repay', { payPassword })
+export function repayFinance(id, payPassword, amount) {
+  return http.put('/api/finance/my/' + id + '/repay', { payPassword, amount })
 }

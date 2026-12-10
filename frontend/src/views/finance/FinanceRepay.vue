@@ -28,6 +28,14 @@
             <div class="card-title">待还信息</div>
             <div class="row"><span class="k">申请单号</span><span class="v">{{ detail.applyNo }}</span></div>
             <div class="row"><span class="k">放款金额</span><span class="v money">¥{{ money(detail.approvedAmount || detail.amount) }}</span></div>
+            <div class="row"><span class="k">已还金额</span><span class="v">¥{{ money(detail.repayAmount) }}</span></div>
+            <div class="row"><span class="k">剩余应还</span><span class="v money">¥{{ money(remaining) }}</span></div>
+            <div v-if="detail.dueDate" class="row">
+              <span class="k">应还日期</span>
+              <span class="v" :class="{ danger: isOverdue }">
+                {{ detail.dueDate }}<template v-if="isOverdue"> · 已逾期 {{ overdueDays }} 天</template>
+              </span>
+            </div>
             <div class="row"><span class="k">期限</span><span class="v">{{ detail.termMonths }} 个月</span></div>
             <div class="row"><span class="k">还款方式</span><span class="v">{{ detail.repayType }}</span></div>
             <div v-if="detail.bankName" class="row"><span class="k">意向银行</span><span class="v">{{ detail.bankName }}</span></div>
@@ -35,8 +43,8 @@
 
             <div class="divider"></div>
             <div class="principal">
-              <span class="k">应还本金（一次性结清）</span>
-              <b>¥{{ money(principal) }}</b>
+              <span class="k">本次还款性质</span>
+              <b class="kind" :class="kindClass">{{ kindText }}</b>
             </div>
           </section>
 
@@ -46,6 +54,23 @@
               <span class="k">钱包可用余额</span>
               <b>¥{{ money(wallet.balance) }}</b>
             </div>
+
+            <label class="pwd">
+              <span class="k">本次还款金额</span>
+              <div class="amount-row">
+                <span class="cny">¥</span>
+                <input
+                  v-model="amount"
+                  class="input-item amount-input"
+                  type="text"
+                  inputmode="decimal"
+                  placeholder="0.00"
+                />
+                <button class="all-btn" type="button" @click="fillAll">全部还清</button>
+              </div>
+              <span v-if="amountError" class="amount-err">{{ amountError }}</span>
+              <span v-else class="amount-hint">最多可还 ¥{{ money(remaining) }}</span>
+            </label>
 
             <label class="pwd">
               <span class="k">支付密码</span>
@@ -66,18 +91,18 @@
             <p v-else-if="insufficient" class="tip">
               钱包余额不足，<a @click="goWallet">去充值</a>
             </p>
-            <p v-else class="tip dim">还款将从钱包余额中扣除，还款后余额为 ¥{{ money(balance - principal) }}</p>
+            <p v-else class="tip dim">还款将从钱包余额中扣除，还款后余额为 ¥{{ money(balance - amountNum) }}</p>
           </section>
         </div>
 
         <div class="pay-bar">
           <span class="k">本次实付</span>
-          <b class="pay-amount">¥{{ money(principal) }}</b>
+          <b class="pay-amount">¥{{ money(amountNum) }}</b>
           <div class="ops">
             <button class="btn btn-ghost bar-btn" :disabled="submitting" @click="goBack">取消</button>
             <button
               class="btn btn-primary bar-btn"
-              :disabled="submitting || insufficient || !wallet.payPasswordSet"
+              :disabled="submitting || insufficient || !wallet.payPasswordSet || !!amountError"
               @click="submit"
             >
               {{ submitting ? '还款中…' : '确认还款' }}
@@ -109,11 +134,63 @@ const error = ref('')
 const detail = ref(null)
 const wallet = ref({ balance: 0, payPasswordSet: false })
 const payPassword = ref('')
+const amount = ref('')
 const submitting = ref(false)
 
 const principal = computed(() => Number(detail.value?.approvedAmount || detail.value?.amount || 0))
+const remaining = computed(() => {
+  const r = detail.value?.remainingAmount
+  if (r !== undefined && r !== null && r !== '') return Number(r)
+  return Math.max(0, principal.value - Number(detail.value?.repayAmount || 0))
+})
 const balance = computed(() => Number(wallet.value.balance || 0))
-const insufficient = computed(() => balance.value < principal.value)
+const amountNum = computed(() => Number(amount.value || 0))
+const insufficient = computed(() => balance.value < amountNum.value)
+
+function todayStr() {
+  const d = new Date()
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+}
+
+const isOverdue = computed(() => {
+  const due = detail.value?.dueDate
+  return !!due && due < todayStr()
+})
+
+const overdueDays = computed(() => {
+  const due = detail.value?.dueDate
+  if (!due || !isOverdue.value) return 0
+  const start = new Date(due + 'T00:00:00')
+  const end = new Date(todayStr() + 'T00:00:00')
+  return Math.max(0, Math.round((end - start) / 86400000))
+})
+
+/** 本次还款性质：早于应还日期为提前、当天为按期、晚于为逾期 */
+const kindText = computed(() => {
+  if (!detail.value?.dueDate) return '按期还款'
+  if (isOverdue.value) return '逾期还款'
+  if (detail.value.dueDate === todayStr()) return '按期还款'
+  return '提前还款'
+})
+
+const kindClass = computed(() => {
+  if (kindText.value === '提前还款') return 'early'
+  if (kindText.value === '逾期还款') return 'overdue'
+  return ''
+})
+
+const amountError = computed(() => {
+  const v = String(amount.value || '').trim()
+  if (!v) return '请输入还款金额'
+  if (!/^\d+(\.\d{1,2})?$/.test(v)) return '请输入正确的金额，最多两位小数'
+  if (Number(v) <= 0) return '还款金额必须大于 0'
+  if (Number(v) > remaining.value) return '还款金额不能超过剩余应还 ¥' + money(remaining.value)
+  return ''
+})
+
+function fillAll() {
+  amount.value = money(remaining.value)
+}
 
 function money(v) {
   return Number(v || 0).toFixed(2)
@@ -129,7 +206,12 @@ async function load() {
     ])
     detail.value = d || null
     wallet.value = w || wallet.value
-    if (!d) error.value = '申请不存在或已删除'
+    if (!d) {
+      error.value = '申请不存在或已删除'
+    } else {
+      // 默认填入剩余全额，农户可自行改成更小的金额做部分还款
+      amount.value = money(remaining.value)
+    }
   } catch (e) {
     error.value = e.message || '加载失败'
   } finally {
@@ -139,16 +221,31 @@ async function load() {
 
 async function submit() {
   if (submitting.value || insufficient.value || !wallet.value.payPasswordSet) return
+  if (amountError.value) {
+    toast(amountError.value, 'warn')
+    return
+  }
   if (!/^\d{6}$/.test(payPassword.value)) {
     toast('请输入 6 位支付密码', 'warn')
     return
   }
   submitting.value = true
   try {
-    await repayFinance(detail.value.id, payPassword.value)
-    toast('还款成功，该笔融资已结清')
-    detail.value = { ...detail.value, auditStatus: 4 }
-    setTimeout(goBack, 900)
+    const res = await repayFinance(detail.value.id, payPassword.value, Number(amount.value))
+    const settled = res && res.settled
+    toast(settled ? '还款成功，该笔融资已结清' : '还款成功，剩余应还 ¥' + money(res && res.remainingAmount))
+    payPassword.value = ''
+    if (settled) {
+      detail.value = { ...detail.value, auditStatus: 4, settledAt: res.settledAt || '' }
+      setTimeout(goBack, 900)
+    } else {
+      detail.value = {
+        ...detail.value,
+        repayAmount: res.paidAmount,
+        remainingAmount: res.remainingAmount
+      }
+      amount.value = money(res.remainingAmount)
+    }
   } catch (e) {
     toast(e.message || '还款失败，请稍后重试', 'error')
   } finally {
@@ -252,6 +349,69 @@ onMounted(load)
 .principal b {
   font-size: 26px;
   color: var(--accent);
+}
+
+.principal b.kind {
+  font-size: 16px;
+  color: var(--accent3);
+}
+
+.principal b.kind.overdue {
+  color: #A32D2D;
+}
+
+.danger {
+  color: #A32D2D;
+}
+
+.amount-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0 10px;
+  background: var(--surface);
+}
+
+.amount-row .cny {
+  font-size: 14px;
+  color: var(--ink3);
+}
+
+.amount-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  height: 40px;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.all-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  color: var(--accent);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.amount-err {
+  display: block;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: #A32D2D;
+}
+
+.amount-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--ink3);
 }
 
 .balance {

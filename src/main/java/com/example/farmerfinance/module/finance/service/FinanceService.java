@@ -8,11 +8,13 @@ import com.example.farmerfinance.module.finance.entity.BankAgency;
 import com.example.farmerfinance.module.finance.entity.FinanceApply;
 import com.example.farmerfinance.module.finance.entity.FinanceMaterial;
 import com.example.farmerfinance.module.finance.entity.FinanceRecord;
+import com.example.farmerfinance.module.finance.entity.FinanceRepay;
 import com.example.farmerfinance.module.finance.mapper.BankAgencyMapper;
 import com.example.farmerfinance.module.finance.mapper.BankMapper;
 import com.example.farmerfinance.module.finance.mapper.FinanceApplyMapper;
 import com.example.farmerfinance.module.finance.mapper.FinanceMaterialMapper;
 import com.example.farmerfinance.module.finance.mapper.FinanceRecordMapper;
+import com.example.farmerfinance.module.finance.mapper.FinanceRepayMapper;
 import com.example.farmerfinance.module.user.entity.User;
 import com.example.farmerfinance.module.user.mapper.UserMapper;
 import com.example.farmerfinance.module.wallet.service.WalletService;
@@ -23,8 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,6 +58,7 @@ public class FinanceService {
 
     private final FinanceApplyMapper applyMapper;
     private final FinanceRecordMapper recordMapper;
+    private final FinanceRepayMapper repayMapper;
     private final FinanceMaterialMapper materialMapper;
     private final BankMapper bankMapper;
     private final BankAgencyMapper agencyMapper;
@@ -62,6 +67,7 @@ public class FinanceService {
 
     public FinanceService(FinanceApplyMapper applyMapper,
                           FinanceRecordMapper recordMapper,
+                          FinanceRepayMapper repayMapper,
                           FinanceMaterialMapper materialMapper,
                           BankMapper bankMapper,
                           BankAgencyMapper agencyMapper,
@@ -69,6 +75,7 @@ public class FinanceService {
                           WalletService walletService) {
         this.applyMapper = applyMapper;
         this.recordMapper = recordMapper;
+        this.repayMapper = repayMapper;
         this.materialMapper = materialMapper;
         this.bankMapper = bankMapper;
         this.agencyMapper = agencyMapper;
@@ -293,6 +300,7 @@ public class FinanceService {
         data.put("auditOpinion", a.getAuditOpinion() == null ? "" : a.getAuditOpinion());
         data.put("applyNo", a.getApplyNo());
         data.put("materials", materialsOf(a.getId()));
+        data.put("repays", repayItemsOf(a.getId()));
         return data;
     }
 
@@ -307,6 +315,7 @@ public class FinanceService {
         }
         Map<String, Object> data = toItem(a);
         data.put("materials", materialsOf(a.getId()));
+        data.put("repays", repayItemsOf(a.getId()));
         return data;
     }
 
@@ -359,7 +368,11 @@ public class FinanceService {
         BigDecimal amount = nz(a.getApprovedAmount()).compareTo(BigDecimal.ZERO) > 0
                 ? a.getApprovedAmount() : a.getAmount();
 
-        applyMapper.updateLend(a.getId(), me.getId(), amount, LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        // 应还日期 = 放款日 + 融资期限；plusMonths 遇到月末会自动取当月最后一天
+        LocalDate dueDate = now.toLocalDate().plusMonths(a.getTermMonths() == null ? 1 : a.getTermMonths());
+
+        applyMapper.updateLend(a.getId(), me.getId(), amount, dueDate, now);
 
         FinanceRecord record = new FinanceRecord();
         record.setId(IdUtil.next("FR"));
@@ -387,15 +400,29 @@ public class FinanceService {
     }
 
     /**
-     * 还款：农户对「已放款(3)」的申请一次性还清本金
-     *
-     * 资金流向：农户钱包扣款 → 放款资金方钱包入账，双方各写一条 REPAY 流水；
-     * 状态用条件更新推进（WHERE audit_status = 3），重复提交或并发时只有第一笔成功。
-     *
-     * @param payPassword 钱包支付密码，未设置时会提示先到钱包设置
+     * 还款（兼容旧调用）：不传金额时一次性还清剩余本金
      */
     @Transactional
     public Map<String, Object> repay(String userId, String id, String payPassword) {
+        return repay(userId, id, payPassword, null);
+    }
+
+    /**
+     * 还款：农户对「已放款(3)」的申请还款，金额可自定义（支持部分还款）
+     *
+     * 规则：
+     *  1) 本次金额必须大于 0，且不超过「放款金额 - 已还金额」；
+     *  2) 累计已还永远不会超过放款金额，由 SQL 条件更新兜底；
+     *  3) 早于应还日期为提前还款(0)、当天为按期(1)、晚于为逾期(2)；
+     *  4) 剩余还清时申请状态推进到 4，并在放款记录写入结清时间。
+     *
+     * 资金流向：农户钱包扣款 → 放款资金方钱包入账，双方各写一条 REPAY 流水。
+     *
+     * @param amountRaw    本次还款金额，为空时默认为剩余全额
+     * @param payPassword  钱包支付密码，未设置时会提示先到钱包设置
+     */
+    @Transactional
+    public Map<String, Object> repay(String userId, String id, String payPassword, Object amountRaw) {
         User me = requireFarmer(userId);
         FinanceApply a = requireApply(id);
         if (!me.getId().equals(a.getUserId())) {
@@ -409,30 +436,88 @@ public class FinanceService {
             throw new BusinessException("放款方信息缺失，请联系平台处理");
         }
 
-        BigDecimal principal = principalOf(a);
+        List<FinanceRecord> records = recordMapper.selectByApplyId(a.getId());
+        FinanceRecord record = (records == null || records.isEmpty()) ? null : records.get(0);
+        if (record == null) {
+            throw new BusinessException("放款记录缺失，请联系平台处理");
+        }
+
+        BigDecimal principal = scale(record.getAmount());
         if (principal.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException("放款金额异常，请联系平台处理");
         }
-
-        // 支付密码校验放在状态变更之前，密码不对不产生任何副作用
-        walletService.verifyPayPassword(me.getId(), payPassword);
-
-        // 条件更新：仍是 3 才会推进到 4，重复提交或并发时只有一笔能成功
-        if (applyMapper.markRepaid(a.getId()) == 0) {
-            throw new BusinessException("该笔融资已还清或状态已变化，请刷新后重试");
+        BigDecimal repaid = scale(record.getRepayAmount());
+        BigDecimal remaining = principal.subtract(repaid);
+        if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("该笔融资已还清，无需还款");
         }
 
-        // 资金联动：农户扣款、资金方入账，各写一条 REPAY 流水
-        walletService.deductForRepay(me.getId(), principal, a.getId(), "融资还款");
-        walletService.creditRepay(lenderId, principal, a.getId(), "融资还款到账");
-        recordMapper.updateRepay(a.getId(), principal, 2);
+        BigDecimal amount = text(amountRaw).isEmpty() ? remaining : parseRepayAmount(amountRaw);
+        if (amount.compareTo(remaining) > 0) {
+            throw new BusinessException("还款金额不能超过剩余应还 " + money(remaining) + " 元");
+        }
+
+        // 支付密码校验放在任何写操作之前，密码不对不产生副作用
+        walletService.verifyPayPassword(me.getId(), payPassword);
+
+        LocalDate due = a.getDueDate();
+        LocalDate today = LocalDate.now();
+        int repayKind = 1;
+        int overdueDays = 0;
+        if (due != null) {
+            long diff = ChronoUnit.DAYS.between(due, today);
+            if (diff > 0) {
+                repayKind = 2;
+                overdueDays = (int) diff;
+            } else if (diff == 0) {
+                repayKind = 1;
+            } else {
+                repayKind = 0;
+            }
+        }
+
+        boolean settled = amount.compareTo(remaining) == 0;
+        LocalDateTime now = LocalDateTime.now();
+
+        // 条件更新：累加后不超过放款金额，天然防并发与超还
+        int updated = recordMapper.addRepay(a.getId(), amount, settled ? 2 : 1, settled ? now : null);
+        if (updated == 0) {
+            throw new BusinessException("还款金额不能超过剩余应还，请刷新后重试");
+        }
+
+        FinanceRepay detail = new FinanceRepay();
+        detail.setId(IdUtil.next("RP"));
+        detail.setApplyId(a.getId());
+        detail.setRecordId(record.getId());
+        detail.setPayerId(me.getId());
+        detail.setPayeeId(lenderId);
+        detail.setAmount(amount);
+        detail.setRepayKind(repayKind);
+        detail.setDueDate(due);
+        detail.setOverdueDays(overdueDays);
+        detail.setPaidAt(now);
+        detail.setRemark(detail.getRepayKindText());
+        repayMapper.insert(detail);
+
+        String kindText = detail.getRepayKindText();
+        walletService.deductForRepay(me.getId(), amount, a.getId(), "融资" + kindText);
+        walletService.creditRepay(lenderId, amount, a.getId(), "融资" + kindText + "到账");
+
+        if (settled && applyMapper.markRepaid(a.getId()) == 0) {
+            throw new BusinessException("该笔融资已还清或状态已变化，请刷新后重试");
+        }
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", a.getId());
         data.put("applyNo", a.getApplyNo());
-        data.put("auditStatus", 4);
-        data.put("auditStatusText", "已还清");
-        data.put("amount", scale(principal));
+        data.put("auditStatus", settled ? 4 : 3);
+        data.put("auditStatusText", settled ? "已还清" : "已放款");
+        data.put("amount", scale(amount));
+        data.put("repayKind", repayKind);
+        data.put("repayKindText", kindText);
+        data.put("paidAmount", scale(repaid.add(amount)));
+        data.put("remainingAmount", scale(remaining.subtract(amount)));
+        data.put("settled", settled);
         data.put("balance", walletService.balanceOf(me.getId()));
         return data;
     }
@@ -548,6 +633,7 @@ public class FinanceService {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", a.getId());
         item.put("applyNo", a.getApplyNo());
+        item.put("publisherId", a.getUserId() == null ? "" : a.getUserId());
         item.put("amount", scale(nz(a.getAmount())));
         item.put("approvedAmount", a.getApprovedAmount() == null ? null : scale(a.getApprovedAmount()));
         item.put("termMonths", a.getTermMonths());
@@ -555,11 +641,48 @@ public class FinanceService {
         item.put("bankId", a.getBankId() == null ? "" : a.getBankId());
         item.put("bankName", a.getBankName() == null ? "" : a.getBankName());
         item.put("auditStatus", a.getAuditStatus());
-        item.put("auditStatusText", auditStatusText(a.getAuditStatus()));
+
+        // 还款进度：本金优先取核定/放款金额，已还取 finance_record.repay_amount
+        BigDecimal principal = a.getApprovedAmount() != null && a.getApprovedAmount().compareTo(BigDecimal.ZERO) > 0
+                ? scale(a.getApprovedAmount()) : scale(nz(a.getAmount()));
+        BigDecimal repaid = scale(nz(a.getRepayAmount()));
+        BigDecimal remaining = principal.subtract(repaid);
+        if (remaining.compareTo(BigDecimal.ZERO) < 0) {
+            remaining = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+
+        LocalDate due = a.getDueDate();
+        LocalDate today = LocalDate.now();
+        boolean overdue = false;
+        int overdueDays = 0;
+        int remainDays = 0;
+        if (due != null) {
+            if (a.getAuditStatus() != null && a.getAuditStatus() == 3) {
+                long diff = ChronoUnit.DAYS.between(due, today);
+                if (diff > 0) {
+                    overdue = true;
+                    overdueDays = (int) diff;
+                }
+            }
+            if (!overdue) {
+                long left = ChronoUnit.DAYS.between(today, due);
+                remainDays = left > 0 ? (int) left : 0;
+            }
+        }
+
+        item.put("auditStatusText", overdue ? "已逾期" : auditStatusText(a.getAuditStatus()));
         item.put("purpose", a.getPurpose() == null ? "" : a.getPurpose());
         item.put("auditOpinion", a.getAuditOpinion() == null ? "" : a.getAuditOpinion());
         item.put("publisherName", a.getPublisherName() == null ? "平台用户" : a.getPublisherName());
         item.put("createdAt", a.getCreatedAt() == null ? "" : a.getCreatedAt().format(DT));
+        item.put("dueDate", due == null ? "" : due.toString());
+        item.put("repayAmount", scale(repaid));
+        item.put("remainingAmount", scale(remaining));
+        item.put("repayStatus", a.getRepayStatus() == null ? 0 : a.getRepayStatus());
+        item.put("settledAt", a.getSettledAt() == null ? "" : a.getSettledAt().format(DT));
+        item.put("overdue", overdue);
+        item.put("overdueDays", overdueDays);
+        item.put("remainDays", remainDays);
         return item;
     }
 
@@ -622,6 +745,28 @@ public class FinanceService {
         return result;
     }
 
+    /** 还款明细：按还款时间倒序，供农户/资金方详情展示 */
+    private List<Map<String, Object>> repayItemsOf(String applyId) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        List<FinanceRepay> list = repayMapper.selectByApplyId(applyId);
+        if (list == null) {
+            return result;
+        }
+        for (FinanceRepay r : list) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", r.getId());
+            item.put("amount", scale(r.getAmount()));
+            item.put("repayKind", r.getRepayKind());
+            item.put("repayKindText", r.getRepayKindText());
+            item.put("dueDate", r.getDueDate() == null ? "" : r.getDueDate().toString());
+            item.put("overdueDays", r.getOverdueDays() == null ? 0 : r.getOverdueDays());
+            item.put("paidAt", r.getPaidAt() == null ? "" : r.getPaidAt().format(DT));
+            item.put("remark", r.getRemark() == null ? "" : r.getRemark());
+            result.add(item);
+        }
+        return result;
+    }
+
     private String auditStatusText(Integer status) {
         if (status == null) {
             return "待审核";
@@ -677,6 +822,32 @@ public class FinanceService {
             throw new BusinessException("申请金额最多两位小数");
         }
         return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** 解析还款金额：大于 0、最多两位小数 */
+    private BigDecimal parseRepayAmount(Object raw) {
+        String s = text(raw);
+        if (s.isEmpty()) {
+            throw new BusinessException("请填写还款金额");
+        }
+        BigDecimal value;
+        try {
+            value = new BigDecimal(s);
+        } catch (NumberFormatException e) {
+            throw new BusinessException("还款金额格式不正确");
+        }
+        if (value.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("还款金额需大于 0");
+        }
+        if (value.stripTrailingZeros().scale() > 2) {
+            throw new BusinessException("还款金额最多两位小数");
+        }
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** 金额转字符串，保留两位小数 */
+    private String money(BigDecimal value) {
+        return scale(value).toPlainString();
     }
 
     /** 解析融资期限，正整数、不超过 60 个月 */

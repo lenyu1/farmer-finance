@@ -14,6 +14,13 @@
       <button class="btn btn-primary entry-btn" @click="goApply">去申请</button>
     </div>
 
+    <!-- 逾期警告：存在逾期时出现，点击只看逾期单 -->
+    <div v-if="overdueInfo.count" class="overdue-banner" @click="showOverdue">
+      <span class="ob-mark">!</span>
+      <span class="ob-text">您有 {{ overdueInfo.count }} 笔融资已逾期，最长 {{ overdueInfo.days }} 天，请尽快还款</span>
+      <span class="ob-link">查看 ›</span>
+    </div>
+
     <!-- 统计卡：全部 / 审核中 / 已放款 / 已驳回 -->
     <div class="stat-row">
       <button
@@ -52,15 +59,15 @@
       <button class="btn retry" @click="load">重新加载</button>
     </div>
 
-    <div v-else-if="!list.length" class="widget">
-      <p class="empty">暂无融资申请，点上方「去申请」发起第一笔融资吧</p>
+    <div v-else-if="!shownList.length" class="widget">
+      <p class="empty">{{ overdueOnly ? '当前没有逾期的融资，感谢按时还款' : '暂无融资申请，点上方「去申请」发起第一笔融资吧' }}</p>
     </div>
 
     <div v-else class="panel">
-      <article v-for="a in list" :key="a.id" class="card" @click="openDetail(a)">
+      <article v-for="a in shownList" :key="a.id" class="card" @click="openDetail(a)">
         <div class="card-head">
           <span class="card-no">{{ a.applyNo }}</span>
-          <span class="tag" :class="statusTagClass(a.auditStatus)">{{ statusText(a.auditStatus) }}</span>
+          <span class="tag" :class="statusTagClass(a)">{{ statusText(a) }}</span>
           <span class="card-time">{{ a.createdAt }}</span>
         </div>
 
@@ -70,18 +77,14 @@
           <template v-if="a.bankName"> · 意向银行：{{ a.bankName }}</template>
         </div>
 
-        <div class="progress">
-          <span class="dot" :class="{ on: progressStep(a.auditStatus) >= 0 }"></span>
-          <span class="line" :class="{ on: progressStep(a.auditStatus) >= 1 }"></span>
-          <span class="dot" :class="{ on: progressStep(a.auditStatus) >= 1 }"></span>
-          <span class="line" :class="{ on: progressStep(a.auditStatus) >= 2 }"></span>
-          <span class="dot" :class="{ on: progressStep(a.auditStatus) >= 2 }"></span>
-          <span class="line" :class="{ on: progressStep(a.auditStatus) >= 3 }"></span>
-          <span class="dot" :class="{ on: progressStep(a.auditStatus) >= 3 }"></span>
+        <div v-if="a.auditStatus === 3 || a.auditStatus === 4" class="repay-meta">
+          已还 ¥{{ money(a.repayAmount) }} / 剩余
+          <b :class="{ danger: a.overdue }">¥{{ money(a.remainingAmount) }}</b>
+          <span v-if="a.dueDate" class="due">· 应还日期 {{ a.dueDate }}</span>
+          <span v-if="a.overdue" class="overdue-tip">· 已逾期 {{ a.overdueDays }} 天</span>
         </div>
-        <div class="progress-label">
-          <span>提交</span><span>审核</span><span>放款</span><span>到账</span>
-        </div>
+
+        <FinanceProgress :status="a.auditStatus" :overdue="!!a.overdue" :overdue-days="a.overdueDays || 0" />
 
         <div v-if="a.auditStatus === 2 && a.auditOpinion" class="reject-box">
           驳回原因：{{ a.auditOpinion }}
@@ -96,10 +99,17 @@
         <div class="dialog-hd">
           <div class="dialog-title">
             <span class="card-no">{{ active.applyNo }}</span>
-            <span class="tag" :class="statusTagClass(active.auditStatus)">{{ statusText(active.auditStatus) }}</span>
+            <span class="tag" :class="statusTagClass(active)">{{ statusText(active) }}</span>
           </div>
           <button class="dialog-x" @click="active = null">×</button>
         </div>
+
+        <FinanceProgress
+          v-if="active.auditStatus >= 3 || active.auditStatus === 2"
+          :status="active.auditStatus"
+          :overdue="!!active.overdue"
+          :overdue-days="active.overdueDays || 0"
+        />
 
         <div class="detail-rows">
           <div class="detail-row">
@@ -109,6 +119,20 @@
           <div v-if="active.approvedAmount" class="detail-row">
             <span class="k">放款金额</span>
             <span class="v money">¥{{ Number(active.approvedAmount).toFixed(2) }}</span>
+          </div>
+          <div v-if="active.dueDate" class="detail-row">
+            <span class="k">应还日期</span>
+            <span class="v" :class="{ danger: active.overdue }">
+              {{ active.dueDate }}<template v-if="active.overdue"> · 已逾期 {{ active.overdueDays }} 天</template>
+            </span>
+          </div>
+          <div v-if="active.auditStatus === 3 || active.auditStatus === 4" class="detail-row">
+            <span class="k">已还 / 剩余</span>
+            <span class="v">¥{{ money(active.repayAmount) }} / <b>¥{{ money(active.remainingAmount) }}</b></span>
+          </div>
+          <div v-if="active.settledAt" class="detail-row">
+            <span class="k">结清时间</span>
+            <span class="v">{{ active.settledAt }}</span>
           </div>
           <div class="detail-row">
             <span class="k">期限</span>
@@ -145,17 +169,30 @@
           </div>
         </div>
 
+        <div v-if="active.repays && active.repays.length" class="material-block">
+          <div class="material-title">还款记录</div>
+          <div class="repay-list">
+            <div v-for="r in active.repays" :key="r.id" class="repay-item">
+              <span class="ri-kind" :class="kindClass(r.repayKind)">{{ r.repayKindText }}</span>
+              <span class="ri-amount">¥{{ money(r.amount) }}</span>
+              <span class="ri-time">{{ r.paidAt }}</span>
+            </div>
+          </div>
+        </div>
+
         <div v-if="active.auditStatus === 3" class="repay-bar">
           <div class="repay-amount">
-            <span class="k">应还本金</span>
-            <b class="money">¥{{ Number(active.approvedAmount || active.amount).toFixed(2) }}</b>
+            <span class="k">剩余应还</span>
+            <b class="money">¥{{ money(active.remainingAmount) }}</b>
           </div>
           <div class="repay-ops">
             <button class="btn btn-ghost repay-btn" @click="active = null">关闭</button>
-            <button class="btn btn-primary repay-btn" @click="goRepay(active)">立即还款</button>
+            <button class="btn btn-primary repay-btn" @click="goRepay(active)">还款</button>
           </div>
         </div>
-        <div v-else-if="active.auditStatus === 4" class="repay-done">该笔融资已结清</div>
+        <div v-else-if="active.auditStatus === 4" class="repay-done">
+          该笔融资已结清<template v-if="active.settledAt"> · {{ active.settledAt }}</template>
+        </div>
       </div>
     </div>
   </div>
@@ -165,6 +202,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { listMyFinance, getMyFinanceStats, getMyFinanceDetail } from '../../api/finance'
+import FinanceProgress from '../../components/FinanceProgress.vue'
 
 const router = useRouter()
 
@@ -175,6 +213,19 @@ const loading = ref(false)
 const error = ref('')
 const stats = ref({ total: 0, pending: 0, lent: 0, rejected: 0 })
 const active = ref(null)
+/** 只看逾期：点顶部横幅时打开，切换筛选自动复位 */
+const overdueOnly = ref(false)
+
+const shownList = computed(() => {
+  if (!overdueOnly.value) return list.value
+  return list.value.filter((a) => a.overdue)
+})
+
+const overdueInfo = computed(() => {
+  const items = list.value.filter((a) => a.overdue)
+  const days = items.reduce((max, a) => Math.max(max, Number(a.overdueDays) || 0), 0)
+  return { count: items.length, days }
+})
 
 const statCards = computed(() => [
   { label: '全部', value: null, count: stats.value.total || 0, cls: 'all' },
@@ -207,6 +258,14 @@ async function load() {
 
 function switchStatus(v) {
   activeStatus.value = v
+  overdueOnly.value = false
+  load()
+}
+
+/** 顶部横幅：切到「已放款」并只看逾期单 */
+function showOverdue() {
+  activeStatus.value = 3
+  overdueOnly.value = true
   load()
 }
 
@@ -234,7 +293,10 @@ async function openDetail(a) {
   }
 }
 
-function statusText(s) {
+/** 状态文案：接受列表项或状态码，逾期优先显示「已逾期」 */
+function statusText(item) {
+  const s = typeof item === 'number' ? item : item && item.auditStatus
+  if (typeof item === 'object' && item && item.overdue) return '已逾期'
   if (s === 1) return '审核中'
   if (s === 2) return '已驳回'
   if (s === 3) return '已放款'
@@ -242,10 +304,25 @@ function statusText(s) {
   return '审核中'
 }
 
-function statusTagClass(s) {
+function statusTagClass(item) {
+  const s = typeof item === 'number' ? item : item && item.auditStatus
+  if (typeof item === 'object' && item && item.overdue) return 'tag-overdue'
   if (s === 2) return 'tag-fail'
   if (s === 3) return 'tag-blue'
+  if (s === 4) return 'tag-done'
   return 'tag-wait'
+}
+
+/** 金额展示：空值补 0.00 */
+function money(v) {
+  return Number(v || 0).toFixed(2)
+}
+
+/** 还款明细标签：0提前/1按期/2逾期 */
+function kindClass(kind) {
+  if (kind === 0) return 'early'
+  if (kind === 2) return 'overdue'
+  return ''
 }
 
 /** 进度：提交→审核→放款→到账，映射到 0..3 步 */
@@ -701,5 +778,109 @@ onMounted(load)
   border-top: 1px solid var(--border);
   font-size: 12px;
   color: var(--accent3);
+}
+
+.tag-overdue {
+  background: #FCEBEB;
+  color: #A32D2D;
+}
+
+.overdue-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 13px;
+  background: #FCEBEB;
+  border: 1px solid #F2C7C7;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.ob-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #E24B4A;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ob-text {
+  flex: 1;
+  font-size: 12.5px;
+  color: #A32D2D;
+}
+
+.ob-link {
+  font-size: 12.5px;
+  color: #A32D2D;
+  white-space: nowrap;
+}
+
+.repay-meta {
+  margin-top: -4px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.repay-meta .due {
+  color: var(--ink3);
+}
+
+.repay-meta .overdue-tip {
+  color: #A32D2D;
+}
+
+.danger {
+  color: #A32D2D;
+}
+
+.repay-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.repay-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.ri-kind {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: #F0EFED;
+  color: var(--ink3);
+}
+
+.ri-kind.early {
+  background: #E6F4EC;
+  color: var(--accent3);
+}
+
+.ri-kind.overdue {
+  background: #FCEBEB;
+  color: #A32D2D;
+}
+
+.ri-amount {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.ri-time {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ink3);
 }
 </style>

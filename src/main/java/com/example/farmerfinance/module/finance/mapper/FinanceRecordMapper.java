@@ -26,4 +26,15 @@ public interface FinanceRecordMapper {
     int updateRepay(@Param("applyId") String applyId,
                     @Param("repayAmount") BigDecimal repayAmount,
                     @Param("repayStatus") Integer repayStatus);
+
+    /**
+     * 部分还款：在原已还金额上累加，条件为「累加后不超过放款金额」
+     *
+     * @param settledAt 结清时间，未结清时传 null
+     * @return 影响行数，0 表示金额超限或并发冲突
+     */
+    int addRepay(@Param("applyId") String applyId,
+                 @Param("amount") BigDecimal amount,
+                 @Param("repayStatus") Integer repayStatus,
+                 @Param("settledAt") java.time.LocalDateTime settledAt);
 }
