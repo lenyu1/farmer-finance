@@ -1383,4 +1383,17 @@ onMounted(() => {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* 质感增强：纯视觉，不改变布局与交互 */
+.goods-img {
+  transition: transform 0.35s var(--ease);
+}
+
+.goods-card:hover .goods-img {
+  transform: scale(1.05);
+}
+
+.entry-mark {
+  background: linear-gradient(135deg, #FFF4EF, #FBE6D7);
+}
 </style>

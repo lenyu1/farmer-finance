@@ -310,3 +310,128 @@ textarea {
   font-size: 13px;
   color: var(--ink3);
 }
+
+/* ==========================================================================
+   质感增强层（纯视觉 · 不改变结构 / 布局 / 交互）
+   只包含阴影、过渡、焦点、滚动条、淡入等视觉属性；
+   不设置 display / position / 宽高 / 内外边距，因此不会影响任何既有功能。
+   ========================================================================== */
+
+:root {
+  --shadow-hover: 0 10px 30px rgba(26, 23, 18, 0.13);
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ring: 0 0 0 3px rgba(200, 68, 10, 0.14);
+}
+
+/* 文字选中：与暖色系一致 */
+::selection {
+  background: #F3DCCB;
+  color: var(--accent);
+}
+
+/* 滚动条：细、暖灰、圆角 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #CFC7B8 transparent;
+}
+
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CFC7B8;
+  border: 2px solid var(--bg);
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent2);
+}
+
+/* 键盘焦点：全站统一可见轮廓；输入框改用光晕，避免双环 */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.input-item:focus-visible,
+.search-input:focus-visible {
+  outline: none;
+}
+
+/* 按钮：hover 抬升投影 + 按下回弹（只动阴影与位移，不改尺寸） */
+.btn,
+.search-btn,
+.mini-btn {
+  transition: transform 0.16s var(--ease), box-shadow 0.16s var(--ease),
+    background 0.16s, opacity 0.16s;
+}
+
+.btn-primary:hover,
+.search-btn:hover,
+.mini-btn:hover {
+  box-shadow: 0 5px 14px rgba(200, 68, 10, 0.28);
+}
+
+.btn:active,
+.search-btn:active,
+.mini-btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+/* 输入框：聚焦柔和光晕 */
+.input-item:focus,
+.search:focus,
+.custom input:focus {
+  box-shadow: var(--ring);
+}
+
+/* 共用卡片：hover 阴影加深（.widget 全站共用） */
+.widget {
+  transition: box-shadow 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+
+.widget:hover {
+  box-shadow: var(--shadow-hover);
+  border-color: #CFC5B2;
+}
+
+/* 图片：加载后轻微淡入 */
+img {
+  animation: img-in 0.35s var(--ease) both;
+}
+
+@keyframes img-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 表格行：hover 底色（原生表格与 div 模拟表格） */
+.table-row:hover,
+.goods-table tbody tr:hover {
+  background: #FBF7F0;
+}
+
+/* 链接：颜色过渡 */
+a {
+  transition: color 0.16s;
+}
+
+/* 可点击卡片：统一投影反馈。
+   使用 :where() 使优先级为 0 —— 任何页面自带的 scoped 样式都会覆盖此规则，
+   因此只补齐「原本没有 hover 反馈」的卡片，不干扰已有设计。 */
+:where(.goods-card, .kpi-card, .form-card, .card, .entry, .notice-item, .list-item):hover {
+  box-shadow: var(--shadow);
+}
+
+/* 静态信息卡：hover 时边框轻微加深，给出「材料质感」反馈 */
+:where(.detail-row, .sum-row, .stat-row):hover {
+  border-color: #CFC5B2;
+}

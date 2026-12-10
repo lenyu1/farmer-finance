@@ -1,5 +1,8 @@
 <template>
-  <div class="layout">
+  <div class="layout" :class="'theme-' + (role || 'guest').toLowerCase()">
+    <!-- 纯装饰：田垄纹理 / 斜射阳光 / 田野波浪，均不拦截任何点击 -->
+    <span class="bg-texture" aria-hidden="true"></span>
+    <span class="field-deco" aria-hidden="true"></span>
     <nav class="navbar">
       <span class="logo" @click="router.push('/')">融销通</span>
 
@@ -136,6 +139,147 @@ function handleLogout() {
 .layout {
   min-height: 100vh;
   background: var(--bg);
+}
+
+/* 全屏淡纹理：斜射暖阳 + 极淡田垄水波，固定在视口、不拦截事件 */
+.bg-texture {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    linear-gradient(118deg, transparent 28%, rgba(232, 160, 48, 0.06) 44%, transparent 61%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90' viewBox='0 0 160 90'%3E%3Cpath d='M0 46 Q40 30 80 46 T160 46' fill='none' stroke='%232D7A4F' stroke-opacity='0.055' stroke-width='1'/%3E%3Cpath d='M0 70 Q40 56 80 70 T160 70' fill='none' stroke='%23C8440A' stroke-opacity='0.035' stroke-width='1'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 160px 90px;
+}
+
+/* 田园意象装饰层：固定在视口底部，低透明度、不拦截事件、不参与排版 */
+.field-deco {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 240px;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1440' height='240' viewBox='0 0 1440 240'%3E%3Cpath fill='%232D7A4F' fill-opacity='0.10' d='M0 150 Q180 110 360 150 T720 150 T1080 150 T1440 150 L1440 240 L0 240 Z'/%3E%3Cpath fill='%23C8440A' fill-opacity='0.06' d='M0 190 Q240 155 480 190 T960 190 T1440 190 L1440 240 L0 240 Z'/%3E%3C/svg%3E")
+      no-repeat bottom center / 100% 100%,
+    radial-gradient(ellipse 30% 70% at 90% 100%, rgba(232, 160, 48, 0.13), transparent 70%);
+  animation: field-wave 24s ease-in-out infinite alternate;
+}
+
+/* 稻浪极慢起伏：只动 background-position，不产生滚动条、不影响排版 */
+@keyframes field-wave {
+  0% { background-position: center bottom, center bottom; }
+  100% { background-position: -26px bottom, center bottom; }
+}
+
+/* 农户角色：田野意象更明显，呼应「助农」定位 */
+.layout.theme-farmer .field-deco {
+  opacity: 0.85;
+}
+
+.layout.theme-farmer .bg-texture {
+  opacity: 0.9;
+}
+
+/* 导航栏顶部角色色带：身份切换时连导航栏一起呼应背景 */
+.navbar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  pointer-events: none;
+}
+
+.layout.theme-farmer .navbar::before {
+  background: linear-gradient(90deg, #2D7A4F, #8CBF6A 55%, transparent);
+}
+
+.layout.theme-investor .navbar::before {
+  background: linear-gradient(90deg, #C8440A, #E8A030 55%, transparent);
+}
+
+.layout.theme-funder .navbar::before {
+  background: linear-gradient(90deg, #2D5D7A, #7FB0C8 55%, transparent);
+}
+
+.layout.theme-expert .navbar::before {
+  background: linear-gradient(90deg, #2D7A6A, #7BC4A8 55%, transparent);
+}
+
+.layout.theme-admin .navbar::before {
+  background: linear-gradient(90deg, #786991, #B6A8C8 55%, transparent);
+}
+
+/* 导航栏底色极淡融入角色色，保持内容清晰可读 */
+.layout.theme-farmer .navbar {
+  background: linear-gradient(180deg, rgba(45, 122, 79, 0.045), transparent 62%), var(--surface);
+}
+
+.layout.theme-investor .navbar {
+  background: linear-gradient(180deg, rgba(200, 68, 10, 0.04), transparent 62%), var(--surface);
+}
+
+.layout.theme-funder .navbar {
+  background: linear-gradient(180deg, rgba(45, 93, 122, 0.045), transparent 62%), var(--surface);
+}
+
+.layout.theme-expert .navbar {
+  background: linear-gradient(180deg, rgba(45, 122, 106, 0.04), transparent 62%), var(--surface);
+}
+
+.layout.theme-admin .navbar {
+  background: linear-gradient(180deg, rgba(120, 105, 145, 0.04), transparent 62%), var(--surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field-deco {
+    animation: none;
+  }
+}
+
+/* 内容层抬到装饰之上，保证可读性与点击 */
+.layout-body {
+  position: relative;
+  z-index: 1;
+}
+
+/* 按角色切换的淡雅渐变背景：沿用注册页同一套角色色，
+   仅作用于布局根节点，不覆盖任何页面内容。 */
+.layout.theme-farmer {
+  background:
+    radial-gradient(ellipse 55% 38% at 6% 0%, rgba(45, 122, 79, 0.13) 0%, transparent 72%),
+    linear-gradient(160deg, #F3F8ED 0%, #F5F2EB 50%, #FBF8F1 100%);
+}
+
+.layout.theme-investor {
+  background:
+    radial-gradient(ellipse 55% 38% at 6% 0%, rgba(200, 68, 10, 0.12) 0%, transparent 72%),
+    linear-gradient(160deg, #FDF4E5 0%, #F7F1E7 50%, #FBF8F1 100%);
+}
+
+.layout.theme-funder {
+  background:
+    radial-gradient(ellipse 55% 38% at 6% 0%, rgba(45, 93, 122, 0.14) 0%, transparent 72%),
+    linear-gradient(160deg, #EFF6F9 0%, #F3F2ED 50%, #FBF8F1 100%);
+}
+
+.layout.theme-expert {
+  background:
+    radial-gradient(ellipse 55% 38% at 6% 0%, rgba(45, 122, 106, 0.13) 0%, transparent 72%),
+    linear-gradient(160deg, #EEF7F2 0%, #F3F3EC 50%, #FBF8F1 100%);
+}
+
+.layout.theme-admin {
+  background:
+    radial-gradient(ellipse 55% 38% at 6% 0%, rgba(120, 105, 145, 0.12) 0%, transparent 72%),
+    linear-gradient(160deg, #F2F0F5 0%, #F5F2EE 50%, #FBF8F1 100%);
 }
 
 .layout-body {

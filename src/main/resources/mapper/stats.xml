@@ -25,6 +25,113 @@
         SELECT role AS role, COUNT(*) AS cnt FROM `user` GROUP BY role
     </select>
 
+    <!-- 管理员「系统数据」：当前各状态订单数，不受趋势时间范围过滤 -->
+    <select id="orderStatusDist" resultType="map">
+        SELECT order_status AS status, COUNT(*) AS cnt
+        FROM `order`
+        GROUP BY order_status
+        ORDER BY order_status
+    </select>
+
+    <!-- 系统数据：按身份筛选后的订单状态分布（买卖任一方属于该身份即计入） -->
+    <select id="roleOrderStatusDist" resultType="map">
+        SELECT o.order_status AS status, COUNT(*) AS cnt
+        FROM `order` o
+        WHERE o.seller_id IN (SELECT id FROM `user` WHERE role = #{role})
+           OR o.buyer_id  IN (SELECT id FROM `user` WHERE role = #{role})
+        GROUP BY o.order_status
+        ORDER BY o.order_status
+    </select>
+
+    <!-- 系统数据：某身份的业务汇总（人数、货源、需求、文章、放款、订单、金额、待审） -->
+    <select id="roleSummary" resultType="map">
+        SELECT
+            (SELECT COUNT(*) FROM `user` WHERE role = #{role}) AS userCount,
+            (SELECT COUNT(*) FROM `product`
+              WHERE user_id IN (SELECT id FROM `user` WHERE role = #{role})
+                AND audit_status = 1 AND status = 1) AS onlineProduct,
+            (SELECT COUNT(*) FROM `demand`
+              WHERE user_id IN (SELECT id FROM `user` WHERE role = #{role})) AS demandCount,
+            (SELECT COUNT(*) FROM `agc_knowledge`
+              WHERE user_id IN (SELECT id FROM `user` WHERE role = #{role})) AS articleCount,
+            (SELECT COUNT(*) FROM `finance_apply`
+              WHERE user_id IN (SELECT id FROM `user` WHERE role = #{role})) AS applyCount,
+            (SELECT COUNT(*) FROM `finance_apply`
+              WHERE user_id IN (SELECT id FROM `user` WHERE role = #{role})
+                AND audit_status = 0) AS pendingApply,
+            (SELECT COUNT(*) FROM `finance_record`
+              WHERE investor_id IN (SELECT id FROM `user` WHERE role = #{role})) AS loanCount,
+            (SELECT COALESCE(SUM(amount), 0) FROM `finance_record`
+              WHERE investor_id IN (SELECT id FROM `user` WHERE role = #{role})) AS loanAmount,
+            (SELECT COUNT(*) FROM `order`
+              WHERE seller_id IN (SELECT id FROM `user` WHERE role = #{role})
+                 OR buyer_id IN (SELECT id FROM `user` WHERE role = #{role})) AS orderCount,
+            (SELECT COALESCE(SUM(total_amount), 0) FROM `order`
+              WHERE order_status IN (1, 2, 3)
+                AND (seller_id IN (SELECT id FROM `user` WHERE role = #{role})
+                  OR buyer_id IN (SELECT id FROM `user` WHERE role = #{role}))) AS amount,
+            (SELECT COUNT(*) FROM `order`
+              WHERE order_status = 3
+                AND (seller_id IN (SELECT id FROM `user` WHERE role = #{role})
+                  OR buyer_id IN (SELECT id FROM `user` WHERE role = #{role}))) AS doneCount,
+            (SELECT COUNT(*) FROM `order`
+              WHERE order_status IN (0, 1, 2)
+                AND (seller_id IN (SELECT id FROM `user` WHERE role = #{role})
+                  OR buyer_id IN (SELECT id FROM `user` WHERE role = #{role}))) AS pendingOrder,
+            (SELECT COUNT(*) FROM `product`
+              WHERE user_id IN (SELECT id FROM `user` WHERE role = #{role})
+                AND audit_status = 0) AS pendingProduct,
+            (SELECT COUNT(*) FROM `demand`
+              WHERE user_id IN (SELECT id FROM `user` WHERE role = #{role})
+                AND audit_status = 0) AS pendingDemand,
+            (SELECT COALESCE(SUM(view_count), 0) FROM `agc_knowledge`
+              WHERE user_id IN (SELECT id FROM `user` WHERE role = #{role})) AS knowledgeViews,
+            (SELECT COUNT(*) FROM `appoint`
+              WHERE expert_id IN (SELECT id FROM `user` WHERE role = #{role})) AS appointCount,
+            (SELECT COUNT(*) FROM `appoint`
+              WHERE expert_id IN (SELECT id FROM `user` WHERE role = #{role}) AND status = 0) AS appointPending,
+            (SELECT COUNT(*) FROM `bank_agency`
+              WHERE agent_id IN (SELECT id FROM `user` WHERE role = #{role})) AS bankCount,
+            (SELECT COUNT(*) FROM `admin_log`
+              WHERE admin_id IN (SELECT id FROM `user` WHERE role = #{role})) AS adminLogCount,
+            (SELECT COUNT(*) FROM `product` WHERE audit_status = 0) AS platformPendingProduct,
+            (SELECT COUNT(*) FROM `demand` WHERE audit_status = 0) AS platformPendingDemand,
+            (SELECT COUNT(*) FROM `finance_apply` WHERE audit_status = 0) AS platformPendingApply
+    </select>
+
+    <!-- 系统数据：某身份卖家经手的商品销量排行 -->
+    <select id="roleProductRank" resultType="map">
+        SELECT o.product_name AS name,
+               COALESCE(p.category, '其他') AS category,
+               SUM(o.`count`) AS cnt,
+               COALESCE(SUM(o.total_amount), 0) AS amount
+        FROM `order` o
+        LEFT JOIN `product` p ON p.id = o.product_id
+        WHERE o.order_status IN (1, 2, 3)
+          AND o.seller_id IN (SELECT id FROM `user` WHERE role = #{role})
+        GROUP BY o.product_name, p.category
+        ORDER BY cnt DESC, amount DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 系统数据：某身份相关的融资申请状态分布 -->
+    <select id="roleFinanceStatus" resultType="map">
+        SELECT f.audit_status AS status, COUNT(*) AS cnt, COALESCE(SUM(f.amount), 0) AS amount
+        FROM `finance_apply` f
+        <where>
+            <choose>
+                <when test="role == 'FUNDER'">
+                    f.lender_id IN (SELECT id FROM `user` WHERE role = 'FUNDER')
+                </when>
+                <otherwise>
+                    f.user_id IN (SELECT id FROM `user` WHERE role = #{role})
+                </otherwise>
+            </choose>
+        </where>
+        GROUP BY f.audit_status
+        ORDER BY f.audit_status
+    </select>
+
     <select id="userGrowth" resultType="map">
         SELECT DATE(created_at) AS day, COUNT(*) AS cnt
         FROM `user`

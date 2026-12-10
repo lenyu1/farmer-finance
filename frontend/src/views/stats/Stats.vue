@@ -9,7 +9,7 @@
           {{ lead }}
         </p>
       </div>
-      <div class="range-switch">
+      <div v-if="!isSystem" class="range-switch">
         <span
           v-for="r in RANGES"
           :key="r.value"
@@ -20,6 +20,7 @@
           {{ r.label }}
         </span>
       </div>
+      <div v-else class="live-tip">系统实时数据 · 不受时间范围限制</div>
       <div class="type-switch">
         <span
           v-for="t in TYPES"
@@ -50,6 +51,25 @@
     </div>
 
     <template v-else>
+      <!-- 管理员「系统数据」：身份下钻 -->
+      <div v-if="isSystem" class="scope-bar">
+        <div class="scope-left">
+          <span class="scope-label">数据范围</span>
+          <button class="scope-chip" :class="{ on: !roleFilter }" @click="selectRole('')">全部</button>
+          <button
+            v-for="r in ROLE_OPTIONS"
+            :key="r.value"
+            class="scope-chip has-dot"
+            :class="{ on: roleFilter === r.value }"
+            :style="{ '--dot': r.color }"
+            @click="selectRole(r.value)"
+          >
+            <i></i>{{ r.label }}
+          </button>
+        </div>
+        <span class="scope-note">{{ data?.scope?.note }}</span>
+      </div>
+
       <!-- 第一行：KPI 大数字卡 -->
       <div class="kpi-grid">
         <div
@@ -65,26 +85,55 @@
         </div>
       </div>
 
+      <!-- 管理员「系统数据」：实时明细 -->
+      <div v-if="isSystem" class="snapshot-grid">
+        <div v-for="s in systemDetails" :key="s.label" class="snapshot-cell">
+          <div class="snapshot-label">{{ s.label }}</div>
+          <div class="snapshot-value mono">
+            {{ s.prefix || '' }}{{ formatNum(s.value) }}{{ s.suffix || '' }}
+          </div>
+          <div v-if="s.sub" class="snapshot-sub">{{ s.sub }}</div>
+        </div>
+      </div>
+
       <!-- 第二行：折线趋势 + 环形占比 -->
       <div class="chart-row">
         <div class="widget chart-main">
           <div class="widget-title">
-            {{ typeLabel }}趋势
-            <small>{{ rangeLabel }}</small>
+            {{ isSystem ? (data?.chartTitle || '当前订单状态分布') : typeLabel + '趋势' }}
+            <small>{{ isSystem ? '实时' : rangeLabel }}</small>
           </div>
           <div ref="trendRef" class="chart-box"></div>
         </div>
 
         <div class="widget chart-side">
           <div class="widget-title">{{ sideTitle }}</div>
-          <div ref="pieRef" class="chart-box"></div>
+          <div ref="pieRef" class="chart-box" :class="{ 'pie-compact': isSystem && roleDist.length }"></div>
+          <!-- 系统数据：点击身份图例即可下钻 -->
+          <div v-if="isSystem && roleDist.length" class="role-legend">
+            <button
+              v-for="r in roleDist"
+              :key="r.role"
+              class="legend-item"
+              :class="{ on: roleFilter === r.role }"
+              :style="{ '--dot': roleColor(r.name) }"
+              @click="selectRole(r.role)"
+            >
+              <i></i>
+              <span class="legend-name">{{ r.name }}</span>
+              <b class="mono">{{ r.value }}</b>
+              <small>{{ rolePercent(r.value) }}%</small>
+            </button>
+          </div>
         </div>
       </div>
 
       <!-- 第三行：Top 排行 + 库存预警 -->
       <div class="chart-row">
         <div class="widget chart-main">
-          <div class="widget-title">{{ typeLabel }}排行 TOP{{ rank.length }}</div>
+          <div class="widget-title">
+            {{ isSystem ? (data?.rankTitle || '热销货源 TOP' + rank.length) : typeLabel + '排行 TOP' + rank.length }}
+          </div>
           <ul v-if="rank.length" class="rank-list">
             <li v-for="(r, i) in rank" :key="r.name" class="rank-item">
               <span class="rank-no" :class="'no-' + (i + 1)">{{ i + 1 }}</span>
@@ -96,7 +145,8 @@
               <span class="rank-val mono">{{ r.cnt }}</span>
             </li>
           </ul>
-          <p v-else class="empty">暂无{{ typeLabel }}数据</p>
+          <p v-else class="empty">暂无{{ isSystem ? '销量' : typeLabel }}数据</p>
+          <p v-if="isSystem && roleFilter" class="rank-hint">以上数据已按「{{ data?.scope?.name }}」身份筛选</p>
         </div>
 
         <div class="widget chart-side">
@@ -110,13 +160,15 @@
               <span class="tag tag-wait">库存紧张</span>
             </li>
           </ul>
-          <p v-else class="empty">库存充足，无需补货</p>
+          <p v-else class="empty">{{ isSystem ? '当前筛选下暂无库存预警' : '库存充足，无需补货' }}</p>
         </div>
       </div>
 
       <!-- 资金方/管理员额外：融资状态分布 -->
       <div v-if="financeStatus.length" class="widget finance-block">
-        <div class="widget-title">融资申请分布</div>
+        <div class="widget-title">
+          {{ isSystem && roleFilter ? data?.scope?.name + '融资申请分布' : '融资申请分布' }}
+        </div>
         <div ref="financeRef" class="chart-box finance-chart"></div>
       </div>
 
@@ -162,16 +214,26 @@ const RANGES = [
   { value: 90, label: '近90天' }
 ]
 
-const TYPES = [
-  { value: 'sale', label: '收入' },
-  { value: 'purchase', label: '支出' }
-]
+// 管理员多一个「系统数据」视角：看不受时间范围过滤的实时平台快照，放在「收入」旁边
+const TYPES = computed(() =>
+  role.value === 'ADMIN'
+    ? [
+        { value: 'system', label: '系统数据' },
+        { value: 'sale', label: '收入' },
+        { value: 'purchase', label: '支出' }
+      ]
+    : [
+        { value: 'sale', label: '收入' },
+        { value: 'purchase', label: '支出' }
+      ]
+)
 
 const loading = ref(true)
 const error = ref('')
 const days = ref(30)
-// 投资方只采购不卖货，默认看支出；其余角色默认看收入
-const type = ref(role.value === 'INVESTOR' ? 'purchase' : 'sale')
+// 管理员默认看系统数据；投资方只采购不卖货，默认看支出；其余角色默认看收入
+const type = ref(role.value === 'ADMIN' ? 'system' : (role.value === 'INVESTOR' ? 'purchase' : 'sale'))
+const roleFilter = ref('')
 const data = ref(null)
 
 const trendRef = ref(null)
@@ -193,41 +255,37 @@ const ROLE_META = {
 const title = computed(() => (ROLE_META[role.value] || ROLE_META.FARMER).title)
 const lead = computed(() => (ROLE_META[role.value] || ROLE_META.FARMER).lead)
 const rangeLabel = computed(() => '近 ' + days.value + ' 天')
-const typeLabel = computed(() => (type.value === 'purchase' ? '支出' : '收入'))
+const isSystem = computed(() => type.value === 'system')
 const isPurchase = computed(() => type.value === 'purchase')
+const typeLabel = computed(() =>
+  isSystem.value ? '系统数据' : (isPurchase.value ? '支出' : '收入')
+)
 
 const sideTitle = computed(() =>
-  role.value === 'ADMIN' ? '身份占比' : (isPurchase.value ? '支出品类占比' : '收入品类占比')
+  isSystem.value ? '身份占比（点击可下钻）' : (isPurchase.value ? '支出品类占比' : '收入品类占比')
 )
 const lowStockTitle = computed(() =>
-  role.value === 'FARMER' ? '库存预警' : '最近成交'
+  (role.value === 'FARMER' || isSystem.value) ? '库存预警' : '最近成交'
 )
 
 /* ---------------- KPI 卡装配 ---------------- */
 const kpis = computed(() => {
+  // 系统数据：卡片标签与数值由服务端按下钻身份装配
+  if (isSystem.value) return data.value?.kpis || []
+  // 收入 / 支出：所有角色（含管理员）统一按本人交易口径展示
   const o = data.value?.overview || {}
-  switch (role.value) {
-    case 'ADMIN':
-      return [
-        { label: '注册用户', value: o.totalUser },
-        { label: '在售商品', value: o.onlineProduct },
-        { label: '累计订单', value: o.totalOrder },
-        { label: '待审商品', value: o.pendingProduct, color: 'var(--accent2)' }
-      ]
-    case 'FUNDER':
-    case 'EXPERT':
-    case 'INVESTOR':
-    case 'FARMER':
-    default:
-      return [
-        { label: isPurchase.value ? '累计支出额' : '累计收入额', value: o.totalAmount, prefix: '¥', color: 'var(--accent)' },
-        { label: isPurchase.value ? '支出订单' : '收入订单', value: o.totalOrder },
-        { label: isPurchase.value ? '累计支出量' : '累计收入量', value: o.totalCount },
-        { label: isPurchase.value ? '待收货' : '待发货', value: o.pendingCount, color: 'var(--accent2)' }
-      ]
-  }
+  const buy = isPurchase.value
+  return [
+    { label: buy ? '累计支出额' : '累计收入额', value: o.totalAmount, prefix: '¥', color: 'var(--accent)' },
+    { label: buy ? '支出订单' : '收入订单', value: o.totalOrder },
+    { label: buy ? '累计支出量' : '累计收入量', value: o.totalCount },
+    { label: buy ? '待收货' : '待发货', value: o.pendingCount, color: 'var(--accent2)' }
+  ]
 })
 
+/* ---------------- 系统数据视图：实时明细 ---------------- */
+const systemDetails = computed(() => data.value?.details || [])
+const roleDist = computed(() => data.value?.roleDist || [])
 const rank = computed(() => data.value?.rank || [])
 const lowStock = computed(() => data.value?.lowStock || [])
 const todo = computed(() => data.value?.todo || [])
@@ -243,11 +301,99 @@ const CAT_COLORS = {
   其他: '#9C9589'
 }
 
+/* 身份占比：五种角色各用一种颜色，避免全部落到默认橙色 */
+const ROLE_COLORS = {
+  农户: '#C8440A',
+  投资方: '#E8A030',
+  资金方: '#2D7A4F',
+  农业专家: '#2D5D7A',
+  管理员: '#8A6A2F'
+}
+
+/* 当前订单状态分布：每个状态一种颜色，与全站暖色系保持一致 */
+const STATUS_COLORS = ['#E8A030', '#C8440A', '#2D5D7A', '#2D7A4F', '#9C9589']
+
 function catColor(name) {
   return CAT_COLORS[name] || '#C8440A'
 }
 
+function roleColor(name) {
+  return ROLE_COLORS[name] || '#9C9589'
+}
+
+const ROLE_OPTIONS = [
+  { value: 'FARMER', label: '农户', color: ROLE_COLORS['农户'] },
+  { value: 'INVESTOR', label: '投资方', color: ROLE_COLORS['投资方'] },
+  { value: 'FUNDER', label: '资金方', color: ROLE_COLORS['资金方'] },
+  { value: 'EXPERT', label: '农业专家', color: ROLE_COLORS['农业专家'] },
+  { value: 'ADMIN', label: '管理员', color: ROLE_COLORS['管理员'] }
+]
+
+function rolePercent(v) {
+  const total = (data.value?.roleDist || []).reduce((n, r) => n + (Number(r.value) || 0), 0)
+  return total ? Math.round((Number(v) || 0) / total * 100) : 0
+}
+
+/* 系统数据：按订单状态画实时分布柱状图，每个状态一种颜色 */
+function renderSnapshotTrend() {
+  const list = data.value?.snapshot?.orderStatus || []
+  if (!trendRef.value) return
+  if (!trendChart) trendChart = echarts.init(trendRef.value)
+
+  const total = list.reduce((n, d) => n + (Number(d.value) || 0), 0)
+  if (!list.length || total === 0) {
+    trendChart.clear()
+    trendChart.setOption({
+      title: {
+        text: '该身份暂无交易订单',
+        subtext: '业务数据请查看上方明细卡片',
+        left: 'center',
+        top: 'middle',
+        textStyle: { color: '#9C9589', fontSize: 13, fontWeight: 'normal' },
+        subtextStyle: { color: '#9C9589', fontSize: 11 }
+      }
+    })
+    return
+  }
+
+  trendChart.setOption({
+    grid: { left: 10, right: 10, top: 24, bottom: 8, containLabel: true },
+    tooltip: { trigger: 'axis', formatter: '{b}：{c} 单' },
+    xAxis: {
+      type: 'category',
+      data: list.map((d) => d.name),
+      axisLine: { lineStyle: { color: '#D8D2C4' } },
+      axisLabel: { color: '#9C9589', fontSize: 11 }
+    },
+    yAxis: {
+      type: 'value',
+      name: '订单数',
+      axisLabel: { color: '#9C9589' },
+      splitLine: { lineStyle: { color: '#EDE9DF' } }
+    },
+    series: [
+      {
+        name: '订单数',
+        type: 'bar',
+        barMaxWidth: 46,
+        data: list.map((d, i) => ({
+          value: d.value,
+          itemStyle: {
+            color: STATUS_COLORS[i % STATUS_COLORS.length],
+            borderRadius: [5, 5, 0, 0]
+          }
+        })),
+        label: { show: true, position: 'top', color: '#5C574E', fontSize: 11 }
+      }
+    ]
+  })
+}
+
 function renderTrend() {
+  if (isSystem.value) {
+    renderSnapshotTrend()
+    return
+  }
   const list = data.value?.trend || []
   if (!trendRef.value) return
   if (!trendChart) trendChart = echarts.init(trendRef.value)
@@ -257,10 +403,12 @@ function renderTrend() {
     trendChart.clear()
     trendChart.setOption({
       title: {
-        text: '暂无' + typeLabel.value + '数据',
+        text: role.value === 'ADMIN' ? '本账号暂无交易数据' : '暂无' + typeLabel.value + '数据',
+        subtext: role.value === 'ADMIN' ? '切换「系统数据」查看平台数据' : '',
         left: 'center',
         top: 'middle',
-        textStyle: { color: '#9C9589', fontSize: 13, fontWeight: 'normal' }
+        textStyle: { color: '#9C9589', fontSize: 13, fontWeight: 'normal' },
+        subtextStyle: { color: '#9C9589', fontSize: 11 }
       }
     })
     return
@@ -307,11 +455,12 @@ function renderTrend() {
 }
 
 function renderPie() {
-  const roleDist = data.value?.roleDist
+  const distRows = data.value?.roleDist
   const category = data.value?.category
+  const isRolePie = role.value === 'ADMIN' && distRows && distRows.length
   let items = []
-  if (role.value === 'ADMIN' && roleDist && roleDist.length) {
-    items = roleDist.map((r) => ({ name: r.name, value: r.value }))
+  if (isRolePie) {
+    items = distRows.map((r) => ({ name: r.name, value: r.value }))
   } else if (category && category.length) {
     items = category.map((c) => ({ name: c.category, value: c.cnt }))
   }
@@ -326,7 +475,7 @@ function renderPie() {
     pieChart.clear()
     pieChart.setOption({
       title: {
-        text: '暂无' + typeLabel.value + '数据',
+        text: isRolePie ? '暂无身份占比数据' : '暂无' + typeLabel.value + '数据',
         left: 'center',
         top: 'middle',
         textStyle: { color: '#9C9589', fontSize: 13, fontWeight: 'normal' }
@@ -335,15 +484,23 @@ function renderPie() {
     return
   }
 
+  // 系统数据视图：图例改为页面内可点击列表，扇区本身也支持下钻
+  pieChart.off('click')
+  pieChart.on('click', (p) => {
+    if (!isSystem.value) return
+    const hit = (data.value?.roleDist || []).find((r) => r.name === p.name)
+    if (hit) selectRole(hit.role)
+  })
+
   pieChart.setOption({
     tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-    legend: { bottom: 0, textStyle: { color: '#5C574E', fontSize: 11 } },
-    color: items.map((i) => catColor(i.name)),
+    legend: isSystem.value ? { show: false } : { bottom: 0, textStyle: { color: '#5C574E', fontSize: 11 } },
+    color: items.map((i) => (isRolePie ? roleColor(i.name) : catColor(i.name))),
     series: [
       {
         type: 'pie',
         radius: ['45%', '68%'],
-        center: ['50%', '44%'],
+        center: isSystem.value ? ['50%', '50%'] : ['50%', '44%'],
         avoidLabelOverlap: true,
         itemStyle: { borderColor: '#FFFDF8', borderWidth: 2 },
         label: { show: false },
@@ -409,7 +566,11 @@ async function load() {
   // 旧实例绑定的 DOM 失效，必须 dispose 后才能在下一次 nextTick 里重新 init
   disposeCharts()
   try {
-    const res = await getDashboard({ days: days.value, type: type.value })
+    const res = await getDashboard({
+      days: days.value,
+      type: type.value,
+      role: isSystem.value ? roleFilter.value : ''
+    })
     data.value = res
   } catch (e) {
     data.value = null
@@ -446,6 +607,13 @@ function switchRange(v) {
 function switchType(v) {
   if (type.value === v) return
   type.value = v
+  load()
+}
+
+function selectRole(code) {
+  const next = code || ''
+  if (roleFilter.value === next) return
+  roleFilter.value = next
   load()
 }
 
@@ -604,6 +772,186 @@ onBeforeUnmount(() => {
   margin-top: 4px;
   font-size: 11px;
   color: var(--ink3);
+}
+
+/* 系统数据：身份下钻 */
+.scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.scope-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.scope-label {
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+
+.scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: var(--ink2);
+  background: var(--surface2);
+  border: 1.5px solid transparent;
+  border-radius: 16px;
+  cursor: pointer;
+  transition: all 0.16s;
+}
+
+.scope-chip.has-dot i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.scope-chip:hover {
+  color: var(--ink);
+  border-color: var(--border);
+}
+
+.scope-chip.on {
+  background: #FFF4EF;
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.scope-note {
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.role-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  background: var(--surface2);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  color: var(--ink2);
+  cursor: pointer;
+  transition: all 0.16s;
+}
+
+.legend-item i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.legend-name {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.legend-item b {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.legend-item small {
+  font-size: 10px;
+  color: var(--ink3);
+}
+
+.legend-item:hover {
+  border-color: var(--dot);
+}
+
+.legend-item.on {
+  background: #FFF4EF;
+  border-color: var(--dot);
+}
+
+.legend-item.on .legend-name {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.chart-box.pie-compact {
+  height: 186px;
+}
+
+.rank-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.snapshot-sub {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--ink3);
+}
+
+/* 系统数据视图 */
+.live-tip {
+  padding: 7px 14px;
+  font-size: 12px;
+  color: var(--accent);
+  background: #FFF4EF;
+  border: 1px solid #F3D6C7;
+  border-radius: 16px;
+  white-space: nowrap;
+}
+
+.snapshot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.snapshot-cell {
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.snapshot-label {
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.snapshot-value {
+  margin-top: 5px;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
 }
 
 /* 图表行 */

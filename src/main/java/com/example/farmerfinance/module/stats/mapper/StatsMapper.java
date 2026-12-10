@@ -27,6 +27,31 @@ public interface StatsMapper {
     List<Map<String, Object>> roleDistribution();
 
     /**
+     * 当前各状态订单数：[{status, cnt}]，供管理员「系统数据」视图使用，不受时间范围过滤
+     */
+    List<Map<String, Object>> orderStatusDist();
+
+    /**
+     * 系统数据：某身份相关的订单状态分布 [{status, cnt}]
+     */
+    List<Map<String, Object>> roleOrderStatusDist(@Param("role") String role);
+
+    /**
+     * 系统数据：某身份的业务汇总（人数、货源、需求、文章、融资、订单、金额、待审）
+     */
+    Map<String, Object> roleSummary(@Param("role") String role);
+
+    /**
+     * 系统数据：某身份卖家经手的商品销量排行 [{name, category, cnt, amount}]
+     */
+    List<Map<String, Object>> roleProductRank(@Param("role") String role, @Param("limit") int limit);
+
+    /**
+     * 系统数据：某身份相关的融资申请状态分布 [{status, cnt, amount}]
+     */
+    List<Map<String, Object>> roleFinanceStatus(@Param("role") String role);
+
+    /**
      * 平台用户增长趋势：近 N 天每天的新注册数 [{day, cnt}]，缺的日期补 0（Service 层补）
      */
     List<Map<String, Object>> userGrowth(@Param("start") LocalDateTime start);
