@@ -276,7 +276,7 @@ public class UserService {
      */
     private void buildAdminPanel(Map<String, Object> data, User target) {
         data.put("admin", adminPendingStats());
-        data.put("adminLogs", adminLogMapper.selectRecent(6));
+        data.put("adminLogs", adminLogMapper.selectRecent(50));
     }
 
     /**

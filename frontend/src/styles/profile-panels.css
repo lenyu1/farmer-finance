@@ -570,6 +570,9 @@
 
 .pf-log {
   list-style: none;
+  max-height: 340px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .pf-log li {
