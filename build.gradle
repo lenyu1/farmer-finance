@@ -29,3 +29,9 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// 统一按 UTF-8 编译与读取源文件，避免在 GBK 默认编码的 Windows 上
+// 把源码里的中文提示编译成乱码。
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

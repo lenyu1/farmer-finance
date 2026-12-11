@@ -18,6 +18,10 @@
 
 
 
+-- 强制会话编码为 utf8mb4：即使客户端未带 --default-character-set 参数，
+-- 也能保证中文注释按 UTF-8 写入，不会出现「绠＄悊鍛樻搷浣滄棩蹇」这类乱码。
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS rxt_db
   DEFAULT CHARACTER SET utf8mb4
   DEFAULT COLLATE utf8mb4_0900_ai_ci;

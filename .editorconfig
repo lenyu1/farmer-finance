@@ -1,0 +1,9 @@
+root = true
+
+# 统一按 UTF-8 读写源码与配置。
+# 在中文 Windows 上，编辑器若按 GBK/ANSI 打开 UTF-8 文件，中文会显示成乱码。
+[*]
+charset = utf-8
+
+[*.{bat,cmd}]
+end_of_line = crlf
