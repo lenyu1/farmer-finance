@@ -39,9 +39,10 @@
 
    > 该脚本会**先清空业务表再写入**，只在需要演示数据时执行。
 
-4. 如果本机 MySQL 的 root 密码不是 `123456`，请修改
-   `src/main/resources/application.properties` 中的
-   `spring.datasource.password`，账号同理（默认 `root`）。
+4. 如果本机 MySQL 的账号或密码不是 `root` / `123456`，有两种方式：
+
+   - 改 `src/main/resources/application.properties` 中的 `spring.datasource.username` 与 `password`（注意这两行使用了 `${变量:默认值}` 写法）；
+   - 或者**不改文件**，启动前设置环境变量 `DB_USERNAME`、`DB_PASSWORD` 即可覆盖默认值。
 
 ---
 
