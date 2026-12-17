@@ -5,6 +5,12 @@ build/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
+### 大体积媒体文件不进版本库（超出 GitHub 100MB 单文件上限）###
+*.mp4
+*.mp3
+*.mov
+*.avi
+
 ### 上传的图片不进版本库（体积大且可重建）###
 ### 只忽略仓库根目录的 upload/（运行时上传的图片）；
 ### 前面不加 / 会连 src/.../module/upload/ 这个 Java 包一起忽略掉。
